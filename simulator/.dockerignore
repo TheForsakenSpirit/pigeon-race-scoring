@@ -1,0 +1,14 @@
+node_modules
+npm-debug.log*
+pnpm-debug.log*
+.git
+.gitignore
+.env
+.env.*
+test
+tsconfig.json
+pnpm-lock.yaml
+Dockerfile
+.dockerignore
+*.md
+coverage

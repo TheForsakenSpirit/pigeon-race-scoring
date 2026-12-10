@@ -1,0 +1,21 @@
+{
+  "name": "breeze-simulator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Timer simulator: plays a compressed pigeon-racing season against the API over HTTP and checks the results.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@10.33.2",
+  "scripts": {
+    "start": "node src/main.ts",
+    "check": "SIM_RACES=${SIM_RACES:-5} node src/main.ts",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^7.0.2"
+  }
+}

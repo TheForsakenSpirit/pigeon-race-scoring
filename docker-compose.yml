@@ -1,6 +1,6 @@
 # Pigeon race scoring service.
 #
-#   docker compose up --build      # start everything (db -> migrate -> app)
+#   docker compose up --build      # start everything (db -> migrate -> app -> simulator)
 #   docker compose down            # stop; data stays in the `pgdata` volume
 #   docker compose down -v         # stop AND wipe the database
 #
@@ -83,10 +83,34 @@ services:
     init: true # tini as PID 1: forwards SIGTERM, reaps zombies
     restart: unless-stopped
 
-  # simulator: timer simulator (to be added). A separate service that POSTs
-  # race/arrival/power_on/clock_check/ring_replaced events to the app over HTTP
-  # (http://app:3000/events) while it runs. It will use
-  # `depends_on: app: condition: service_healthy`.
+  # Timer simulator (simulator/README.md): plays a compressed season, a race every
+  # ~25 s, POSTing race/arrival/power_on/clock_check/ring_replaced events to the app
+  # over HTTP with the protocol's failures (duplicates, reordering, silent timers,
+  # power cuts, lost rings). After each race it checks GET /races/{id}/results
+  # against its own ground truth and logs MATCH/MISMATCH:
+  #   docker compose logs -f simulator
+  # Randomized end-to-end check (N races, exit code 0 = all matched):
+  #   docker compose run --rm -e SIM_RACES=5 simulator
+  # Every run uses fresh ids (a run-id prefix), so restarts never collide with
+  # data already in the volume.
+  simulator:
+    build:
+      context: ./simulator
+    image: breeze-simulator
+    environment:
+      BASE_URL: http://app:3000
+      SIM_SEED: ${SIM_SEED:-}
+      SIM_RACES: ${SIM_RACES:-0}
+      SIM_VERIFY: ${SIM_VERIFY:-1}
+      SIM_RACE_INTERVAL_MS: ${SIM_RACE_INTERVAL_MS:-25000}
+      SIM_TIME_SCALE: ${SIM_TIME_SCALE:-1500}
+      SIM_CHAOS: ${SIM_CHAOS:-1}
+      SIM_LOG_EVENTS: ${SIM_LOG_EVENTS:-0}
+    depends_on:
+      app:
+        condition: service_healthy
+    init: true # tini as PID 1: forwards SIGTERM, reaps zombies
+    restart: unless-stopped
 
 volumes:
   pgdata:

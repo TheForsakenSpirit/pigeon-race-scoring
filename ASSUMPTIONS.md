@@ -69,11 +69,15 @@ fill is recorded here. Each assumption has an ID so code, tests and commits can 
 - **A-CLK-3. The offset comes from a `clock_check`:** `offset = true_time - clock`.
 - **A-CLK-4. Which check applies to an arrival.** An arrival uses the first `clock_check`
   after it (by `seq`) in the same segment, or the last one before it if there is none after.
-  The brief does not say whether the judge only compares the clock or also sets it. This rule
-  is correct in both cases:
-  - if the judge only compares, all checks in a segment agree;
-  - if the judge sets the clock, a check after the correction shows 0, which is right for the
-    arrivals before it.
+  The brief does not say whether the judge only compares the clock or also sets it. **We assume
+  the judge only compares** (the brief's word is "звіряє", "checks"). Then all checks in a
+  segment agree, and any of them gives the right offset.
+  The "first check after" preference also keeps the result right if the judge does set the
+  clock, but only for arrivals that have a later check in their segment: the check after the
+  correction shows 0, which is right for them. Arrivals after the *last* check of a segment
+  would still get that check's offset from before the correction. Under the "sets" reading
+  that is wrong; their true offset is 0. The brief gives no way to tell the two readings
+  apart, so this case is accepted.
 
   If a later check in the segment exists but has not been delivered yet, the arrival uses what
   is known now. It changes on the next `GET` once that check arrives (A-IN-6).
@@ -150,3 +154,36 @@ fill is recorded here. Each assumption has an ID so code, tests and commits can 
   - The value is a JSON number, so trailing zeros are dropped (`1312.5`, not `1312.50`).
 - **A-RES-5. Sort order:** fastest first, by the unrounded speed. Ties are broken by earlier
   finish time, then by `ring` ascending (plain code-point order), so the order is stable.
+
+## Simulator
+
+Decisions of the timer simulator ([simulator/README.md](simulator/README.md)). They describe the
+world it simulates, not rules for the app; the app must handle more than this.
+
+- **A-SIM-1. The judge only compares clocks, never sets them.** A `clock_check` reports the
+  timer's clock and the true time, and the clock keeps running with the same offset. So every
+  check in a segment gives the same offset, and a wrong clock stays wrong until a power cut.
+- **A-SIM-2. A "cheating" loft is one whose timer clock is off from the start of the season,**
+  before any power cut (a few minutes behind, so its birds look faster). The brief says a clock
+  is right until the first power cut; this loft breaks that on purpose. Only a `clock_check` in
+  segment 0 reveals it (A-CLK-7). Until one arrives, the app has no way to know and the
+  simulator expects the results at the wrong clock; after it, at true time, also for earlier
+  races (A-IN-6).
+- **A-SIM-3. One timer per loft; a bird only enters its own loft.** The timer records the ring
+  the bird wears. Arrivals while the power is off are not recorded; `power_on` is sent when the
+  power returns, with the reset clock.
+- **A-SIM-4. The judge comes after a power cut,** 10 minutes to 5 hours later, or before the
+  next race, and sometimes misses even that. A segment that is never checked stays pending
+  forever (A-CLK-6).
+- **A-SIM-5. Rings change only between races, are never reused, and a bird is entered at most
+  once per race,** under the ring the club reads at basketing or the one in its book (which
+  can be an old ring). The owner reports a replacement during the next race, 1-3 races late,
+  or never.
+- **A-SIM-6. Every simulator start uses a fresh run id** as the prefix of every `race_id`,
+  `timer_id`, `loft_id` and ring, because the database persists and a reused `(timer_id, seq)`
+  would be dropped as a duplicate (A-IN-2).
+- **A-SIM-7. A 4xx answer means the simulator sent a bad event.** It is logged and dropped,
+  never retried. Network errors, timeouts and 5xx are retried with backoff, forever.
+- **A-SIM-8. The self-check expects what the app can know at that moment:** only accepted
+  events, pending segments left out, unreported replacement rings unmatched. A result is
+  checked again whenever a late event changes what is expected.
