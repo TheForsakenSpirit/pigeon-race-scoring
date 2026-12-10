@@ -32,6 +32,15 @@ interface Tracked {
   lastExpected: ResultRow[] | undefined;
 }
 
+/**
+ * Whether a finished run passed: every result matched, no event was rejected, and, if results
+ * were verified, at least one was actually compared (a verified run that checked nothing proves
+ * nothing, so it fails rather than passing silently).
+ */
+export function runPassed(summary: RunSummary, cfg: Pick<Config, 'verify'>): boolean {
+  return summary.mismatches === 0 && summary.rejected === 0 && (!cfg.verify || summary.checks > 0);
+}
+
 /** Races kept for re-checking when late events arrive. Unlimited when SIM_RACES is set. */
 const HISTORY_LIMIT = 30;
 
@@ -91,9 +100,10 @@ export class Runner {
       }
     }
     const s = this.summary;
+    const noChecks = this.cfg.verify && s.checks === 0 ? ' (verify on but no result was checked)' : '';
     log(
       `done: ${s.races} races, ${s.checks} result checks, ${s.mismatches} MISMATCH, ${s.rejected} events rejected` +
-        ` -> ${s.mismatches === 0 && s.rejected === 0 ? 'OK' : 'FAILED'}`,
+        ` -> ${runPassed(s, this.cfg) ? 'OK' : `FAILED${noChecks}`}`,
     );
   }
 

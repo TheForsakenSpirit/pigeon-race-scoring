@@ -109,8 +109,8 @@ caught) change earlier races. After every race the simulator recomputes earlier 
 checks again each one whose expected result changed (`re-check ... after late events`). With
 `SIM_RACES=N`, the season is closed at the end: silent timers flush, the judge checks every
 clock that still needs it, owners send the late reports they did not forget, and every race is
-checked one last time. Exit code: 0 if everything matched and nothing was rejected, 1 if not,
-2 for a configuration error.
+checked one last time. Exit code: 0 if everything matched, nothing was rejected and (with
+`SIM_VERIFY=1`) at least one result was checked; 1 if not; 2 for a configuration error.
 
 Why the oracle can work from true times: the simulator keeps, for every timer, what the app has
 received a **seq prefix** at the moment of each check. A silent timer holds back everything
