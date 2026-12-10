@@ -4,13 +4,17 @@
 // Change this file, then run `pnpm db:generate` and commit the SQL it writes to ./drizzle.
 
 import { sql } from 'drizzle-orm';
-import { bigint, check, index, jsonb, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
+import { bigint, check, index, jsonb, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
+import { timestamptz3 } from './timestamptz.ts';
 
-/** Millisecond precision, with time zone (A-IN-5). Values are `Date` objects in JS. */
-const ts = (name: string) => timestamp(name, { withTimezone: true, precision: 3, mode: 'date' });
+/**
+ * Millisecond precision, with time zone (A-IN-5). Values are `Date` objects in JS, for any year
+ * a valid timestamp can have, 0000 (1 BC) included; see timestamptz.ts.
+ */
+const ts = (name: string) => timestamptz3(name);
 
 /** When the row was stored. Useful for auditing late deliveries; never used for timing. */
-const receivedAt = () => ts('received_at').notNull().defaultNow();
+const receivedAt = () => ts('received_at').notNull().default(sql`now()`);
 
 export const TIMER_EVENT_TYPES = ['arrival', 'power_on', 'clock_check'] as const;
 export type TimerEventType = (typeof TIMER_EVENT_TYPES)[number];

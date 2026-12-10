@@ -181,3 +181,34 @@ describe('clock correction', () => {
     await expectResults(r, [{ ring: `${p}-A`, speed_m_per_min: 1000 }]);
   });
 });
+
+describe('clock resets to the edges of the calendar (A-IN-5)', () => {
+  test('a clock reset to 0000-01-01 (ISO year 0, offsets reaching year -1) is stored and corrected', async () => {
+    const p = uid();
+    const r = `${p}-race`;
+    await send(
+      race(r, RELEASE, [{ ring: `${p}-A`, loft_id: `${p}-L1` }], { [`${p}-L1`]: 60000 }),
+      powerOn(`${p}-T`, 1, '0000-01-01T00:00:00+01:00'), // = -0001-12-31T23:00:00Z
+      arrival(`${p}-T`, 2, r, `${p}-A`, '0000-01-01T01:00:00Z'),
+      clockCheck(`${p}-T`, 3, '0000-01-01T02:00:00Z', at('08:00:00')),
+    );
+
+    // offset = 08:00 on race day - 0000-01-01T02:00Z; arrival 0000-01-01T01:00Z + offset = 07:00
+    // -> 60000 m / 60 min = 1000
+    await expectResults(r, [{ ring: `${p}-A`, speed_m_per_min: 1000 }]);
+  });
+
+  test('a clock at the end of 9999 whose offset reaches year 10000 is stored and corrected', async () => {
+    const p = uid();
+    const r = `${p}-race`;
+    await send(
+      race(r, RELEASE, [{ ring: `${p}-A`, loft_id: `${p}-L1` }], { [`${p}-L1`]: 60000 }),
+      powerOn(`${p}-T`, 1, '9999-12-31T23:00:00Z'),
+      arrival(`${p}-T`, 2, r, `${p}-A`, '9999-12-31T23:30:00-01:00'), // = 10000-01-01T00:30:00Z
+      clockCheck(`${p}-T`, 3, '9999-12-31T23:45:00-01:00', at('07:15:00')),
+    );
+
+    // the arrival is 15 min before the check: 07:00 -> 60000 m / 60 min = 1000
+    await expectResults(r, [{ ring: `${p}-A`, speed_m_per_min: 1000 }]);
+  });
+});

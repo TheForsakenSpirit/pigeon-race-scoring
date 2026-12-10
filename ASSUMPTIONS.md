@@ -74,6 +74,14 @@ fill is recorded here. Each assumption has an ID so code, tests and commits can 
   truncated. Explicit offsets (`+03:00`) are accepted and converted to UTC. A time without a
   zone is read as UTC, because the brief says all times are UTC. Date-only values, a space
   instead of `T`, `24:00`, leap seconds and impossible dates (Feb 30) are rejected.
+  Every four-digit year is supported end to end, **including `0000`** (ISO year 0 is 1 BC) and
+  offsets that push a time into year -1 or 10000 (`0000-01-01T00:00:00+01:00`,
+  `9999-12-31T23:30:00-01:00`). They are stored in Postgres with an explicit era
+  (`0001-01-01 ... BC`) and read back exactly. *Why:* a timer whose clock resets to a factory
+  value can plausibly show `0000-01-01`. Postgres has no year 0, so writing the ISO string as
+  is failed with a 500 on every retry; the timer's `power_on` would never be stored and its
+  segments would be cut wrong. Rejecting such years with 400 would lose the `power_on` just the
+  same.
 - **A-IN-6. Events are stored raw and results are computed on read.** Events arrive in any
   order and hours late, so nothing is final at ingest time. A late `clock_check`,
   `ring_replaced` or `race` event changes the result on the next `GET` without reprocessing.
