@@ -148,34 +148,45 @@ for (const [name, cfg] of Object.entries(PROFILES)) {
     });
 
     it('keeps what was delivered of each timer a seq prefix at the end of every window', () => {
-      const emitted = new Map<string, number[]>();
+      // Every timer event (arrival, power_on, clock_check) is sent at some point, the close
+      // included, and its meta says when the timer recorded it. So what a timer had recorded by
+      // the end of a window is known from recording times, also for events held back then.
+      const recorded = new Map<string, { timerId: string; seq: number; recordedMs: number; type: string }>();
+      let heldNonArrivals = 0;
+      for (const s of sends) {
+        if (s.meta.kind === 'timer') recorded.set(timerKey(s.meta.timerId, s.meta.seq), s.meta);
+      }
       const delivered = new Set<string>();
-      for (const plan of [...plans, close]) {
-        for (const s of plan.sends) {
-          if (s.meta.kind !== 'timer') continue;
-          delivered.add(timerKey(s.meta.timerId, s.meta.seq));
-          const list = emitted.get(s.meta.timerId) ?? [];
-          if (!list.includes(s.meta.seq)) list.push(s.meta.seq);
-          emitted.set(s.meta.timerId, list);
+      for (const plan of plans) {
+        for (const s of plan.sends) if (s.meta.kind === 'timer') delivered.add(timerKey(s.meta.timerId, s.meta.seq));
+        const byTimer = new Map<string, number[]>();
+        for (const e of recorded.values()) {
+          if (e.recordedMs > plan.windowEndMs) continue;
+          const list = byTimer.get(e.timerId) ?? [];
+          list.push(e.seq);
+          byTimer.set(e.timerId, list);
         }
-        // Held events are emitted but not sent yet: add them from the truth of this window.
-        if ('truth' in plan) {
-          for (const a of plan.truth.arrivals) {
-            const list = emitted.get(a.timerId) ?? [];
-            if (!list.includes(a.seq)) list.push(a.seq);
-            emitted.set(a.timerId, list);
-          }
+        for (const e of recorded.values()) {
+          const key = timerKey(e.timerId, e.seq);
+          if (e.recordedMs <= plan.windowEndMs && !delivered.has(key) && e.type !== 'arrival') heldNonArrivals++;
         }
-        for (const [timer, seqs] of emitted) {
-          const sorted = [...seqs].sort((a, b) => a - b);
+        for (const [timer, seqs] of byTimer) {
+          const sorted = seqs.sort((a, b) => a - b);
           const firstMissing = sorted.findIndex((q) => !delivered.has(timerKey(timer, q)));
           if (firstMissing === -1) continue;
           const later = sorted.slice(firstMissing).filter((q) => delivered.has(timerKey(timer, q)));
-          assert.deepEqual(later, [], `${timer}: delivered after an undelivered seq ${sorted[firstMissing]}`);
+          assert.deepEqual(
+            later,
+            [],
+            `${plan.truth.raceId} ${timer}: delivered after an undelivered seq ${sorted[firstMissing]}`,
+          );
         }
       }
       // After close, everything is delivered.
-      for (const [timer, seqs] of emitted) for (const q of seqs) assert.ok(delivered.has(timerKey(timer, q)), `${timer}#${q}`);
+      for (const s of close.sends) if (s.meta.kind === 'timer') delivered.add(timerKey(s.meta.timerId, s.meta.seq));
+      for (const key of recorded.keys()) assert.ok(delivered.has(key), key);
+      // Under chaos the check covers what the old one missed: power_on/clock_check held past a window.
+      if (name === 'chaos') assert.ok(heldNonArrivals > 0, 'a power_on or clock_check was held past its window');
     });
 
     it('sends each race event and plans sends in time order', () => {
