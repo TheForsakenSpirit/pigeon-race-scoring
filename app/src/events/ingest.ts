@@ -145,7 +145,7 @@ function sameTimerEvent(a: TimerEventRow, b: TimerEventRow): boolean {
 // Races
 // ---------------------------------------------------------------------------
 
-interface RaceRow {
+export interface RaceRow {
   releaseAt: Date;
   entries: RaceEntry[];
   distancesM: Record<string, number>;
@@ -184,8 +184,12 @@ async function ingestRace(db: Db, event: RaceEvent<string>, posted: Event, log: 
   return 'duplicate';
 }
 
-/** Same release time, same set of entries and same distances; order of entries/keys ignored. */
-function sameRace(a: RaceRow, b: RaceRow): boolean {
+/**
+ * A-IN-3: whether two race documents give the same race: same release time, same effective
+ * entries and same distances, ignoring the order of entries and keys. Only the classification
+ * (duplicate or logged conflict) depends on it; the first document is kept either way.
+ */
+export function sameRace(a: RaceRow, b: RaceRow): boolean {
   return (
     a.releaseAt.getTime() === b.releaseAt.getTime() &&
     canonicalEntries(a.entries) === canonicalEntries(b.entries) &&
@@ -193,8 +197,15 @@ function sameRace(a: RaceRow, b: RaceRow): boolean {
   );
 }
 
+/**
+ * The entries as the calculation sees them: A-RACE-5a keeps the first entry of a ring, so two
+ * documents that list the same ring under two lofts in swapped order are different races (the
+ * bird flies a different distance), while a later repeat of a ring changes nothing.
+ */
 function canonicalEntries(entries: RaceEntry[]): string {
-  return JSON.stringify(entries.map((e) => JSON.stringify([e.ring, e.loft_id])).sort());
+  const firstLoft = new Map<string, string>();
+  for (const e of entries) if (!firstLoft.has(e.ring)) firstLoft.set(e.ring, e.loft_id);
+  return JSON.stringify([...firstLoft].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
 function canonicalDistances(distances: Record<string, number>): string {

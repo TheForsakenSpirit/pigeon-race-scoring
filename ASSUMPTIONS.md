@@ -27,7 +27,10 @@ fill is recorded here. Each assumption has an ID so code, tests and commits can 
   A timer event whose `(timer_id, seq)` is already stored is a duplicate, even if its
   contents or its `type` differ. The first one wins, and a difference is logged.
 - **A-IN-3. Conflicting `race` events.** A second `race` event with the same `race_id` but
-  different contents keeps the first one, and the conflict is logged.
+  different contents keeps the first one, and the conflict is logged. Contents are compared as
+  the calculation sees them: `release_at`, `distances_m`, and the first entry of each ring
+  (A-RACE-5a), in any order. So swapping the lofts of a ring entered twice is a conflict (the
+  bird's distance changes), while repeating an entry later is a duplicate.
 - **A-IN-4. Only unusable events are rejected,** with `400 {"error": ..., "details": [...]}`.
   That means:
   - invalid JSON or a body that is not an object;
