@@ -1,0 +1,122 @@
+# Assumptions
+
+The brief ([REQUIREMENTS.md](REQUIREMENTS.md)) does not answer questions, so every gap we had to
+fill is recorded here. Each assumption has an ID so code, tests and commits can refer to it
+(e.g. `// A-CLK-3`). The calculation is drawn in [docs/flow.excalidraw](docs/flow.excalidraw).
+
+## Infrastructure
+
+- **A-INF-1. Postgres is the database.** Requirement 1 asks for the database as a separate
+  service. SQLite is embedded in the app process, so it would not satisfy that without a
+  workaround. Postgres (`postgres:17-alpine`) is free, multi-arch (amd64 + arm64), and gives
+  unique constraints and `ON CONFLICT DO NOTHING` for idempotent ingest.
+- **A-INF-2. The database port is not published.** Only the app talks to it, over the compose
+  network. The app port defaults to 3000 and can be changed with `APP_PORT`.
+
+## Ingest: `POST /events`
+
+- **A-IN-1. Accepted events get `202 {"status": "accepted"}`.** A duplicate gets the same
+  reply, because the sender retries after errors and timeouts and must not see a failure for a
+  retry.
+- **A-IN-2. How duplicates are identified:**
+  - timer events (`arrival`, `power_on`, `clock_check`) by `(timer_id, seq)`, as the brief
+    states;
+  - `race` by `race_id`;
+  - `ring_replaced` by the pair `(old_ring, new_ring)`.
+- **A-IN-3. Conflicting `race` events.** A second `race` event with the same `race_id` but
+  different contents keeps the first one, and the conflict is logged.
+- **A-IN-4. Only unusable events are rejected,** with `400 {"error": ..., "details": [...]}`.
+  That means invalid JSON, missing or unknown `type`, or a required field that is missing or of
+  the wrong type. Extra fields are accepted and ignored, so that a valid event is never
+  rejected and retried forever.
+- **A-IN-5. Time precision.** Timestamps are ISO 8601 UTC and may carry fractional seconds.
+  Internally they are kept with millisecond precision.
+- **A-IN-6. Events are stored raw and results are computed on read.** Events arrive in any
+  order and hours late, so nothing is final at ingest time. A late `clock_check`,
+  `ring_replaced` or `race` event changes the result on the next `GET` without reprocessing.
+  *Why:* the brief never signals that a race is over. A result is never final; it is the best
+  answer from the events stored so far.
+
+## Timer clocks
+
+- **A-CLK-1. `seq` never resets.** It keeps increasing within a timer across power cuts. Events
+  of one timer are ordered by `seq`, never by `clock`, because the clock jumps after a reset.
+- **A-CLK-2. A timer's events form segments.** A new segment starts at each `power_on`. Within
+  a segment the clock is off by a constant offset, because the clock runs at the correct rate.
+  Segment 0, before the first `power_on`, has offset 0.
+- **A-CLK-3. The offset comes from a `clock_check`:** `offset = true_time - clock`.
+- **A-CLK-4. Which check applies to an arrival.** An arrival uses the first `clock_check`
+  after it (by `seq`) in the same segment, or the last one before it if there is none after.
+  The brief does not say whether the judge only compares the clock or also sets it. This rule
+  is correct in both cases:
+  - if the judge only compares, all checks in a segment agree;
+  - if the judge sets the clock, a check after the correction shows 0, which is right for the
+    arrivals before it.
+- **A-CLK-5. The `clock` in `power_on` is only a boundary.** It is the value after the reset
+  and is never used for timing.
+- **A-CLK-6. Pending arrivals.** An arrival in a segment that has no `clock_check` yet has an
+  unknown real time. It is left out of the results (pending) until a check arrives.
+- **A-CLK-7. Checks in segment 0.** A `clock_check` in segment 0 is applied like any other.
+  By the brief it should show offset 0. A non-zero offset is logged as a suspicious timer.
+
+## Bird identity: rings
+
+- **A-RING-1. One bird can have several rings.** `ring_replaced` events link rings. All rings
+  connected through such links, in either direction and through any number of steps
+  (A → B → C), belong to one bird.
+  *Why:* the rule that rings don't change during a race limits *when* a ring changes, not
+  *how often*. Over a season a bird can lose rings several times between races (A in May,
+  B in June, C in July), while the club still enters it with A. Without chains, that bird
+  silently drops out of the results.
+- **A-RING-2. Replacements apply whenever they arrive.** Rings never change during a race, so
+  the time a replacement is reported does not matter. A link reported in December still
+  applies to a race in May.
+- **A-RING-2a. Ring numbers are unique and never reused.** A lost ring is not put on another
+  bird. Without this, linking rings could merge two different birds.
+- **A-RING-2b. One ring per bird per race.** If a bird has arrivals under different rings in
+  the same race, that is logged as an anomaly, and the earliest valid arrival counts.
+- **A-RING-3. Results always show the ring from `entries`,** even when the arrival was
+  recorded under a replacement ring.
+- **A-RING-4. Missing replacements.** If `ring_replaced` is never sent, arrivals under the new
+  ring match no entry. The bird does not appear in the results, and the unmatched ring is
+  logged.
+- **A-RING-5. Ambiguous links.** If replacements connect rings of two different entered birds,
+  the link is ambiguous. Each bird then keeps only its own entry ring, and the conflict is
+  logged.
+
+## Race calculation
+
+- **A-RACE-1. Which arrivals belong to a race.** Only arrivals whose `race_id` matches the race
+  are used.
+- **A-RACE-2. Timers are not linked to lofts.** The brief gives no mapping between `timer_id`
+  and `loft_id`. `timer_id` is used only for clock segments. An arrival of the bird at any
+  timer counts as its finish.
+- **A-RACE-3. Distance belongs to the loft:** `distances_m[entry.loft_id]`. Birds of one race
+  fly different distances. That is why the winner is decided by speed, not by arrival time.
+- **A-RACE-4. The finish is the earliest arrival after release.** It is the earliest
+  corrected arrival time strictly after `release_at`. Arrivals before release, repeat
+  arrivals, and birds that are not entered are ignored.
+- **A-RACE-5. Missing distance.** An entry whose `loft_id` is missing from `distances_m` is
+  left out of the results and logged. The rest of the race is still computed.
+- **A-RACE-6. Birds without a finish.** An entered bird with no valid (or only pending)
+  arrival is not listed.
+
+## Results: `GET /races/{race_id}/results`
+
+- **A-RES-1. A race with no `race` event returns `404 {"error": "race_not_found"}`.** This
+  holds even if arrivals for it exist: without `release_at`, `entries` and `distances_m`
+  nothing can be computed. A known race with no finishers returns `200 []`.
+- **A-RES-2. The response is a top-level JSON array** (`application/json`, not JSONL):
+  `[{"ring": "...", "speed_m_per_min": 1234.56}]`. A response schema means no other fields
+  can appear.
+- **A-RES-3. Speed formula:** `speed_m_per_min = distance_m / (flight_ms / 60000)`, where
+  `flight_ms = finish - release_at`.
+- **A-RES-4. Rounding uses Node's plain `Math.round(speed * 100) / 100`.**
+  - It rounds halves up (towards +∞).
+  - It works on the binary double, so a value whose exact decimal ends in `5` at the third
+    place may round down (e.g. `1.005` → `1`).
+  - This is accepted. The brief does not specify a rounding mode, and exact `.xx5` speeds are
+    rare with real timestamps.
+  - The value is a JSON number, so trailing zeros are dropped (`1312.5`, not `1312.50`).
+- **A-RES-5. Sort order:** fastest first, by the unrounded speed. Ties are broken by earlier
+  finish time, then by `ring` ascending, so the order is stable.
