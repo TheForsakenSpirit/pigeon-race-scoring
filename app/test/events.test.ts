@@ -242,6 +242,32 @@ describe('POST /events: rejected with 400 {"error", "details"}', () => {
     });
   }
 
+  test('A-IN-4: every ID field is limited to 256 code points', async (t) => {
+    const { post, received } = setup(t);
+    const max = 'x'.repeat(255) + '\u{1F426}'; // 256 code points, 257 UTF-16 units
+    const over = 'x'.repeat(257);
+    const cases: [Record<string, unknown>, string][] = [
+      [{ ...valid.race, race_id: '@' }, '/race_id'],
+      [{ ...valid.race, entries: [{ ring: '@', loft_id: 'L1' }] }, '/entries/0/ring'],
+      [{ ...valid.race, entries: [{ ring: 'UA-1', loft_id: '@' }] }, '/entries/0/loft_id'],
+      [{ ...valid.arrival, timer_id: '@' }, '/timer_id'],
+      [{ ...valid.arrival, race_id: '@' }, '/race_id'],
+      [{ ...valid.arrival, ring: '@' }, '/ring'],
+      [{ ...valid.power_on, timer_id: '@' }, '/timer_id'],
+      [{ ...valid.clock_check, timer_id: '@' }, '/timer_id'],
+      [{ ...valid.ring_replaced, old_ring: '@' }, '/old_ring'],
+      [{ ...valid.ring_replaced, new_ring: '@' }, '/new_ring'],
+    ];
+    const fill = (event: Record<string, unknown>, value: string) =>
+      JSON.parse(JSON.stringify(event).replace('"@"', JSON.stringify(value))) as Record<string, unknown>;
+    for (const [event, path] of cases) {
+      assert.equal((await post(fill(event, max))).statusCode, 202, `${path} at 256`);
+      const body = assertRejected(await post(fill(event, over)), 'invalid_event');
+      assert.equal(body.details[0]?.path, path);
+    }
+    assert.equal(received.length, cases.length);
+  });
+
   for (const [name, event] of wrong) {
     test(name, async (t) => {
       const { post, received } = setup(t);

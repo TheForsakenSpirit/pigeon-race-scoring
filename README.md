@@ -192,5 +192,5 @@ pass, and both files point to it.
 - **A ring replacement that is never reported cannot be recovered.** The bird is absent from the
   results (A-RING-4).
 - **No authentication and no UI.** Neither is in scope for the brief.
-- **Long race IDs.** A `race_id` longer than 100 characters gets Fastify's generic 404 instead of
-  `race_not_found` (the default `maxParamLength`).
+- **ID length.** IDs are limited to 256 code points (A-IN-4a); a longer one is rejected with
+  400. Every accepted `race_id` is routable at `/races/{race_id}/results`.

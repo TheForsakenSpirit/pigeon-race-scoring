@@ -49,6 +49,18 @@ describe('GET /races/{race_id}/results', () => {
     assert.deepEqual(requested, ['R 1/ä'], 'race_id is URL-decoded');
   });
 
+  test('A-IN-4: a race_id of the maximum ID length is routable, even in its longest URL-encoded form', async (t) => {
+    // 256 code points of a 4-byte UTF-8 character: 3072 characters once URL-encoded.
+    const raceId = '\u{1F426}'.repeat(256);
+    assert.equal(encodeURIComponent(raceId).length, 3072);
+    const { get, requested } = setup(t, async () => ({ ...race, timerEvents: [] }));
+    const res = await get(raceId);
+    assert.equal(res.statusCode, 200, res.body);
+    assert.deepEqual(requested, [raceId]);
+    const ascii = await get('r'.repeat(256));
+    assert.equal(ascii.statusCode, 200, ascii.body);
+  });
+
   test('A-RES-1: a known race with no finishers is 200 []', async (t) => {
     const { get } = setup(t, async () => ({ ...race, timerEvents: [] }));
     const res = await get('R1');

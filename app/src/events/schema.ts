@@ -110,10 +110,22 @@ export const safeIntegerIdKeyword = {
   validate: validateSafeIntegerId,
 } as const;
 
-// A-IN-4a: an ID is a non-empty string or a safe-integer number (minLength applies to strings
-// only, the custom keyword to numbers only). The union type needs Ajv's `allowUnionTypes`
-// (set in app.ts).
-const id = { type: ['string', 'number'], minLength: 1, [SAFE_INTEGER_ID_KEYWORD]: true } as const;
+/**
+ * A-IN-4: the longest ID string accepted, in code points (Ajv's `maxLength` counts code points).
+ * One limit for every ID field, so every accepted `race_id` is also routable at
+ * `/races/{race_id}/results` (see MAX_ROUTE_PARAM_LENGTH in app.ts).
+ */
+export const MAX_ID_LENGTH = 256;
+
+// A-IN-4a: an ID is a non-empty string of at most MAX_ID_LENGTH code points, or a safe-integer
+// number (minLength/maxLength apply to strings only, the custom keyword to numbers only). The
+// union type needs Ajv's `allowUnionTypes` (set in app.ts).
+const id = {
+  type: ['string', 'number'],
+  minLength: 1,
+  maxLength: MAX_ID_LENGTH,
+  [SAFE_INTEGER_ID_KEYWORD]: true,
+} as const;
 const timestamp = { type: 'string', format: TIMESTAMP_FORMAT } as const;
 // A-IN-4: seq is a non-negative integer. Capped so it survives a round trip through a JS number.
 const seq = { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER } as const;

@@ -11,6 +11,7 @@ import {
   expectResults,
   getResults,
   numericUid,
+  postEvent,
   powerOn,
   race,
   ringReplaced,
@@ -232,6 +233,43 @@ describe('GET /races/{race_id}/results: which arrivals count', () => {
       { ring: `${p}-B`, speed_m_per_min: 1200 }, // 105000 m / 87.5 min
       { ring: `${p}-A`, speed_m_per_min: 1000 }, // 60000 m / 60 min
     ]);
+  });
+});
+
+describe('GET /races/{race_id}/results: ID length (A-IN-4)', () => {
+  /** `${p}-` padded with `fill` to exactly `length` code points. */
+  const padded = (p: string, fill: string, length: number) => `${p}-${fill.repeat(length - p.length - 1)}`;
+
+  for (const [name, fill] of [
+    ['ASCII', 'x'],
+    ['a 4-byte UTF-8 character (12 characters per code point once URL-encoded)', '\u{1F426}'],
+  ] as const) {
+    test(`a race_id of 256 code points (${name}) is accepted and its results are served`, async () => {
+      const p = uid();
+      const r = padded(p, fill, 256);
+      assert.equal([...r].length, 256);
+      await send(
+        race(r, RELEASE, [{ ring: `${p}-A`, loft_id: `${p}-L1` }], { [`${p}-L1`]: 60000 }),
+        arrival(`${p}-T`, 1, r, `${p}-A`, at('07:00:00')),
+      );
+
+      // 60000 m / 60 min = 1000
+      await expectResults(r, [{ ring: `${p}-A`, speed_m_per_min: 1000 }]);
+    });
+  }
+
+  test('a race_id of 257 code points is rejected with 400 (and so never has results)', async () => {
+    const p = uid();
+    const r = padded(p, 'x', 257);
+    const res = await postEvent(race(r, RELEASE, [{ ring: `${p}-A`, loft_id: `${p}-L1` }], { [`${p}-L1`]: 60000 }));
+    assert.equal(res.status, 400, res.text);
+    assert.equal((res.body as { error?: unknown }).error, 'invalid_event');
+    const long = await postEvent(arrival(`${p}-T`, 1, `${p}-race`, padded(p, 'y', 257), at('07:00:00')));
+    assert.equal(long.status, 400, long.text);
+
+    const results = await getResults(r);
+    assert.equal(results.status, 404, results.text);
+    assert.deepEqual(results.body, { error: 'race_not_found', details: [] });
   });
 });
 

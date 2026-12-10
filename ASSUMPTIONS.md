@@ -35,7 +35,8 @@ fill is recorded here. Each assumption has an ID so code, tests and commits can 
   - a required field that is missing or of the wrong type;
   - a timestamp that is not valid ISO 8601;
   - `seq` that is not a non-negative integer;
-  - a distance that is not a positive number.
+  - a distance that is not a positive number;
+  - an ID string longer than 256 code points (A-IN-4a).
 
   `details` is always an array, possibly empty. A `race` with an empty `entries` list is
   valid, and its results are `[]`. Extra fields are accepted and ignored, so that a valid event
@@ -45,7 +46,13 @@ fill is recorded here. Each assumption has an ID so code, tests and commits can 
   `loft_id`, `old_ring` and `new_ring`. A number is stored as its string form (`7` → `"7"`), so
   `7` and `"7"` are the same ID. `loft_id` in `entries` therefore matches the keys of
   `distances_m`, which are always strings in JSON.
-  An empty string is rejected.
+  An empty string is rejected, and so is a string longer than **256 code points**. The one
+  limit applies to every ID field, and the router accepts a path parameter of up to 3072
+  characters (256 code points × 4 UTF-8 bytes × 3 characters for `%XX`), so every accepted
+  `race_id` can be read back at `/races/{race_id}/results`, even URL-encoded. *Why:* Fastify's
+  default parameter limit is 100 characters, so a race with a longer id was stored but its
+  results URL failed with 414. Keys of `distances_m` are not limited: a key that matches no
+  entry is ignored anyway.
   A numeric ID must be a **safe integer** (`Number.isSafeInteger`: an integer between
   -(2^53-1) and 2^53-1, either sign). Any other number (above 2^53, fractional, or a huge
   exponent form such as `1e300`) is rejected with 400, and the error tells the sender to send
