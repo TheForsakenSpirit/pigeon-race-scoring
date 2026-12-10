@@ -11,6 +11,7 @@
     "start": "node src/server.ts",
     "dev": "node --watch src/server.ts",
     "test": "node --test \"test/**/*.test.ts\"",
+    "test:e2e": "node --test \"e2e/**/*.test.ts\"",
     "typecheck": "tsc"
   },
   "dependencies": {

@@ -23,11 +23,22 @@ fill is recorded here. Each assumption has an ID so code, tests and commits can 
     states;
   - `race` by `race_id`;
   - `ring_replaced` by the pair `(old_ring, new_ring)`.
+
+  A timer event whose `(timer_id, seq)` is already stored is a duplicate, even if its
+  contents or its `type` differ. The first one wins, and a difference is logged.
 - **A-IN-3. Conflicting `race` events.** A second `race` event with the same `race_id` but
   different contents keeps the first one, and the conflict is logged.
 - **A-IN-4. Only unusable events are rejected,** with `400 {"error": ..., "details": [...]}`.
-  That means invalid JSON, missing or unknown `type`, or a required field that is missing or of
-  the wrong type. Extra fields are accepted and ignored, so that a valid event is never
+  That means:
+  - invalid JSON or a body that is not an object;
+  - missing or unknown `type`;
+  - a required field that is missing or of the wrong type;
+  - a timestamp that is not valid ISO 8601;
+  - `seq` that is not a non-negative integer;
+  - a distance that is not a positive number.
+
+  `details` is always an array, possibly empty. A `race` with an empty `entries` list is
+  valid, and its results are `[]`. Extra fields are accepted and ignored, so that a valid event is never
   rejected and retried forever.
 - **A-IN-5. Time precision.** Timestamps are ISO 8601 UTC and may carry fractional seconds.
   Internally they are kept with millisecond precision.
@@ -52,10 +63,14 @@ fill is recorded here. Each assumption has an ID so code, tests and commits can 
   - if the judge only compares, all checks in a segment agree;
   - if the judge sets the clock, a check after the correction shows 0, which is right for the
     arrivals before it.
+
+  If a later check in the segment exists but has not been delivered yet, the arrival uses what
+  is known now. It changes on the next `GET` once that check arrives (A-IN-6).
 - **A-CLK-5. The `clock` in `power_on` is only a boundary.** It is the value after the reset
   and is never used for timing.
-- **A-CLK-6. Pending arrivals.** An arrival in a segment that has no `clock_check` yet has an
-  unknown real time. It is left out of the results (pending) until a check arrives.
+- **A-CLK-6. Pending arrivals.** An arrival in a segment that starts with a `power_on` and has
+  no `clock_check` yet has an unknown real time. Segment 0 never needs a check, because its
+  offset is 0 (A-CLK-2). It is left out of the results (pending) until a check arrives.
 - **A-CLK-7. Checks in segment 0.** A `clock_check` in segment 0 is applied like any other.
   By the brief it should show offset 0. A non-zero offset is logged as a suspicious timer.
 
@@ -80,8 +95,9 @@ fill is recorded here. Each assumption has an ID so code, tests and commits can 
 - **A-RING-4. Missing replacements.** If `ring_replaced` is never sent, arrivals under the new
   ring match no entry. The bird does not appear in the results, and the unmatched ring is
   logged.
-- **A-RING-5. Ambiguous links.** If replacements connect rings of two different entered birds,
-  the link is ambiguous. Each bird then keeps only its own entry ring, and the conflict is
+- **A-RING-5. Ambiguous links.** If the rings connected through replacements include more than
+  one entered ring, the link is ambiguous. This covers both a direct link A -> B and a shared
+  ring A -> X <- B. Each bird then keeps only its own entry ring, and the conflict is
   logged.
 
 ## Race calculation
@@ -119,4 +135,4 @@ fill is recorded here. Each assumption has an ID so code, tests and commits can 
     rare with real timestamps.
   - The value is a JSON number, so trailing zeros are dropped (`1312.5`, not `1312.50`).
 - **A-RES-5. Sort order:** fastest first, by the unrounded speed. Ties are broken by earlier
-  finish time, then by `ring` ascending, so the order is stable.
+  finish time, then by `ring` ascending (plain code-point order), so the order is stable.

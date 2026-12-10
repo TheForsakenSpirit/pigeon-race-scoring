@@ -1,0 +1,204 @@
+// POST /events: acceptance, idempotency and validation (A-IN-*).
+
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  RELEASE,
+  arrival,
+  at,
+  clockCheck,
+  expectResults,
+  postEvent,
+  postRaw,
+  powerOn,
+  race,
+  ringReplaced,
+  send,
+  uid,
+} from './helpers.ts';
+import type { HttpResult } from './helpers.ts';
+
+function assertAccepted(res: HttpResult): void {
+  assert.equal(res.status, 202, res.text);
+  assert.match(res.contentType, /^application\/json/);
+  assert.deepEqual(res.body, { status: 'accepted' });
+}
+
+function assertRejected(res: HttpResult): void {
+  assert.equal(res.status, 400, res.text);
+  assert.match(res.contentType, /^application\/json/);
+  const body = res.body as { error?: unknown; details?: unknown } | undefined;
+  assert.equal(typeof body?.error, 'string', `expected an "error" string, got ${res.text}`);
+  assert.notEqual(body?.error, '');
+  // QUESTION: A-IN-4 gives the rejection body as {"error": ..., "details": [...]} for every
+  // rejection, including invalid JSON where there may be nothing to put in details.
+  // Literal reading: details is always an array (possibly empty).
+  assert.ok(Array.isArray(body?.details), `expected a "details" array, got ${res.text}`);
+}
+
+/** A valid event of every type, each with its own unique ids. */
+function validEvents(p: string): Record<string, Record<string, unknown>> {
+  return {
+    race: race(`${p}-race`, RELEASE, [{ ring: `${p}-A`, loft_id: `${p}-L1` }], { [`${p}-L1`]: 60000 }),
+    arrival: arrival(`${p}-T`, 1, `${p}-race`, `${p}-A`, at('07:00:00')),
+    power_on: powerOn(`${p}-T`, 2, at('00:00:00')),
+    clock_check: clockCheck(`${p}-T`, 3, at('01:00:00'), at('07:30:00')),
+    ring_replaced: ringReplaced(`${p}-A`, `${p}-B`),
+  };
+}
+
+describe('POST /events: accepted events', () => {
+  for (const type of ['race', 'arrival', 'power_on', 'clock_check', 'ring_replaced']) {
+    test(`A-IN-1: a valid ${type} event is accepted with 202 {"status":"accepted"}`, async () => {
+      const event = validEvents(uid())[type];
+      assertAccepted(await postEvent(event));
+    });
+  }
+
+  test('A-IN-1/A-IN-2: an exact duplicate is accepted again and does not change results', async () => {
+    const p = uid();
+    const r = `${p}-race`;
+    const raceEvent = race(r, RELEASE, [{ ring: `${p}-A`, loft_id: `${p}-L1` }], { [`${p}-L1`]: 60000 });
+    const first = arrival(`${p}-T`, 1, r, `${p}-A`, at('07:00:00'));
+
+    assertAccepted(await postEvent(raceEvent));
+    assertAccepted(await postEvent(first));
+    assertAccepted(await postEvent(first));
+    assertAccepted(await postEvent(raceEvent));
+    assertAccepted(await postEvent(first));
+
+    // 60000 m / 60 min (06:00 -> 07:00) = 1000
+    await expectResults(r, [{ ring: `${p}-A`, speed_m_per_min: 1000 }]);
+  });
+
+  test('A-IN-2: a second timer event with the same (timer_id, seq) is a duplicate, first one wins', async () => {
+    // QUESTION: A-IN-2 identifies timer events by (timer_id, seq) but does not say what happens
+    // when the same key arrives with different contents (a sender bug, not a retry). Literal
+    // reading: it is a duplicate, accepted with 202 and ignored, so the first one stays.
+    const p = uid();
+    const r = `${p}-race`;
+    await send(race(r, RELEASE, [{ ring: `${p}-A`, loft_id: `${p}-L1` }], { [`${p}-L1`]: 60000 }));
+    assertAccepted(await postEvent(arrival(`${p}-T`, 1, r, `${p}-A`, at('07:00:00'))));
+    assertAccepted(await postEvent(arrival(`${p}-T`, 1, r, `${p}-A`, at('07:30:00'))));
+
+    // first: 60000 m / 60 min (06:00 -> 07:00) = 1000 (the second would give 60000 / 90 = 666.67)
+    await expectResults(r, [{ ring: `${p}-A`, speed_m_per_min: 1000 }]);
+  });
+
+  test('A-IN-4: extra unknown fields are accepted and ignored', async () => {
+    const p = uid();
+    const r = `${p}-race`;
+    const entries = [{ ring: `${p}-A`, loft_id: `${p}-L1`, colour: 'blue' }];
+    assertAccepted(await postEvent({ ...race(r, RELEASE, entries, { [`${p}-L1`]: 60000 }), weather: 'sunny' }));
+    assertAccepted(
+      await postEvent({ ...arrival(`${p}-T`, 1, r, `${p}-A`, at('07:00:00')), battery: 0.93, firmware: 'v2' }),
+    );
+
+    // 60000 m / 60 min = 1000
+    await expectResults(r, [{ ring: `${p}-A`, speed_m_per_min: 1000 }]);
+  });
+
+  test('A-IN-3: a conflicting second race event with the same race_id is accepted, the first one wins', async () => {
+    const p = uid();
+    const r = `${p}-race`;
+    assertAccepted(
+      await postEvent(race(r, RELEASE, [{ ring: `${p}-A`, loft_id: `${p}-L1` }], { [`${p}-L1`]: 60000 })),
+    );
+    assertAccepted(
+      await postEvent(race(r, at('06:30:00'), [{ ring: `${p}-A`, loft_id: `${p}-L1` }], { [`${p}-L1`]: 90000 })),
+    );
+    await send(arrival(`${p}-T`, 1, r, `${p}-A`, at('07:00:00')));
+
+    // first race: 60000 m / 60 min (06:00 -> 07:00) = 1000
+    // (the second would give 90000 m / 30 min = 3000)
+    await expectResults(r, [{ ring: `${p}-A`, speed_m_per_min: 1000 }]);
+  });
+
+  test('A-IN-5: timestamps with fractional seconds are accepted and kept to the millisecond', async () => {
+    const p = uid();
+    const r = `${p}-race`;
+    await send(
+      race(r, RELEASE, [{ ring: `${p}-A`, loft_id: `${p}-L1` }], { [`${p}-L1`]: 60000 }),
+      arrival(`${p}-T`, 1, r, `${p}-A`, at('07:00:00.500')),
+    );
+
+    // flight 3600.5 s = 60.008333 min; 60000 / 60.008333 = 999.8611... -> 999.86
+    await expectResults(r, [{ ring: `${p}-A`, speed_m_per_min: 999.86 }]);
+  });
+});
+
+describe('POST /events: rejected events', () => {
+  test('A-IN-4: invalid JSON is rejected with 400 and an error', async () => {
+    assertRejected(await postRaw('{"type": "arrival", "timer_id": '));
+  });
+
+  test('A-IN-4: a JSON body that is not an object is rejected with 400', async () => {
+    assertRejected(await postRaw('[]'));
+  });
+
+  test('A-IN-4: a missing type is rejected with 400', async () => {
+    const p = uid();
+    const { type: _type, ...noType } = arrival(`${p}-T`, 1, `${p}-race`, `${p}-A`, at('07:00:00'));
+    assertRejected(await postEvent(noType));
+  });
+
+  test('A-IN-4: an unknown type is rejected with 400', async () => {
+    const p = uid();
+    assertRejected(await postEvent({ ...arrival(`${p}-T`, 1, `${p}-race`, `${p}-A`, at('07:00:00')), type: 'landing' }));
+  });
+
+  test('A-IN-4: a missing required field is rejected with 400', async () => {
+    const p = uid();
+    const { ring: _ring, ...noRing } = arrival(`${p}-T`, 1, `${p}-race`, `${p}-A`, at('07:00:00'));
+    assertRejected(await postEvent(noRing));
+  });
+
+  test('A-IN-4: a race without distances_m is rejected with 400', async () => {
+    const p = uid();
+    const { distances_m: _d, ...noDistances } = race(`${p}-race`, RELEASE, [{ ring: `${p}-A`, loft_id: `${p}-L1` }], {
+      [`${p}-L1`]: 60000,
+    });
+    assertRejected(await postEvent(noDistances));
+  });
+
+  test('A-IN-4: a field of the wrong type is rejected with 400 (seq as a string)', async () => {
+    const p = uid();
+    assertRejected(await postEvent({ ...arrival(`${p}-T`, 1, `${p}-race`, `${p}-A`, at('07:00:00')), seq: '1' }));
+  });
+
+  test('A-IN-4: a field of the wrong type is rejected with 400 (entries not an array)', async () => {
+    const p = uid();
+    assertRejected(
+      await postEvent({
+        ...race(`${p}-race`, RELEASE, [], { [`${p}-L1`]: 60000 }),
+        entries: { ring: `${p}-A`, loft_id: `${p}-L1` },
+      }),
+    );
+  });
+
+  test('A-IN-4: a field of the wrong type is rejected with 400 (distance not a number)', async () => {
+    const p = uid();
+    assertRejected(
+      await postEvent(race(`${p}-race`, RELEASE, [{ ring: `${p}-A`, loft_id: `${p}-L1` }], {
+        [`${p}-L1`]: '60000' as unknown as number,
+      })),
+    );
+  });
+
+  test('A-IN-4/A-IN-5: an unparseable timestamp is rejected with 400', async () => {
+    // QUESTION: A-IN-4 lists "missing or wrong type"; a string that is not an ISO 8601 time has
+    // the right JSON type but is unusable. Literal reading of "only unusable events are
+    // rejected" + A-IN-5: it is rejected.
+    const p = uid();
+    assertRejected(await postEvent(arrival(`${p}-T`, 1, `${p}-race`, `${p}-A`, 'yesterday at seven')));
+  });
+
+  test('A-IN-4: a rejected event has no effect on results', async () => {
+    const p = uid();
+    const r = `${p}-race`;
+    await send(race(r, RELEASE, [{ ring: `${p}-A`, loft_id: `${p}-L1` }], { [`${p}-L1`]: 60000 }));
+    assertRejected(await postEvent({ ...arrival(`${p}-T`, 1, r, `${p}-A`, at('07:00:00')), seq: 'one' }));
+
+    await expectResults(r, []);
+  });
+});
