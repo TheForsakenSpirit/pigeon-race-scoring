@@ -11,7 +11,8 @@
 //   2. rings: group rings into birds through ring_replaced links and attribute each arrival
 //      to an entry (A-RING-*);
 //   3. finish: per entry, the earliest corrected arrival strictly after release (A-RACE-4);
-//   4. speed and order (A-RES-3, A-RES-4, A-RES-5).
+//   4. speed and order (A-RES-3, A-RES-4, A-RES-5): ordered by the exact speed, rounded only
+//      for display.
 
 // ---------------------------------------------------------------------------
 // Input / output
@@ -125,25 +126,69 @@ export function computeResults({ race, timerEvents, ringLinks }: ComputeInput): 
     // A-RACE-6: no valid arrival -> not listed.
     if (finishMs === undefined) continue;
 
-    // A-RES-3: speed = distance / flight minutes.
     const flightMs = finishMs - releaseMs;
-    finishers.push({ ring: entry.ring, speed: distanceM / (flightMs / 60_000), finishMs });
+    finishers.push({ ring: entry.ring, distanceM, flightMs, finishMs, exactDistance: dyadic(distanceM) });
   }
 
-  // A-RES-5: unrounded speed desc, then earlier finish, then ring in code-point order.
-  finishers.sort((a, b) => b.speed - a.speed || a.finishMs - b.finishMs || compareCodePoints(a.ring, b.ring));
+  // A-RES-5: exact speed desc, then earlier finish, then ring in code-point order.
+  finishers.sort((a, b) => compareSpeed(b, a) || a.finishMs - b.finishMs || compareCodePoints(a.ring, b.ring));
 
   return {
-    // A-RING-3: the ring is the entry's. A-RES-4: Math.round(speed * 100) / 100.
-    results: finishers.map((f) => ({ ring: f.ring, speed_m_per_min: Math.round(f.speed * 100) / 100 })),
+    // A-RING-3: the ring is the entry's. A-RES-3: distance * 60000 / flight_ms, one division.
+    // A-RES-4: Math.round(speed * 100) / 100, for display only.
+    results: finishers.map((f) => ({
+      ring: f.ring,
+      speed_m_per_min: Math.round(((f.distanceM * 60_000) / f.flightMs) * 100) / 100,
+    })),
     diagnostics,
   };
 }
 
 interface Finisher {
   ring: string;
-  speed: number;
+  distanceM: number;
+  /** finish - release, a positive integer (ms). */
+  flightMs: number;
   finishMs: number;
+  /** `distanceM` as an exact fraction, for {@link compareSpeed}. */
+  exactDistance: Dyadic;
+}
+
+// ---------------------------------------------------------------------------
+// Exact speed comparison (A-RES-5)
+// ---------------------------------------------------------------------------
+
+/** A positive double written exactly as `n / 2^k`. */
+interface Dyadic {
+  n: bigint;
+  k: number;
+}
+
+/**
+ * Every finite double is an integer divided by a power of two. Doubling is exact (no rounding
+ * below Number.MAX_VALUE), and a non-integer double becomes an integer below 2^53 after at most
+ * 1074 doublings, so `n` is exact.
+ */
+function dyadic(x: number): Dyadic {
+  let k = 0;
+  while (!Number.isInteger(x)) {
+    x *= 2;
+    k++;
+  }
+  return { n: BigInt(x), k };
+}
+
+/**
+ * Sign of speed(a) - speed(b), computed exactly: da / fa vs db / fb by cross-multiplication,
+ * `na * 2^kb * fb` vs `nb * 2^ka * fa`, in BigInt. A float quotient would break ties: 60000 m in
+ * 3600 s and 64100 m in 3846 s are both exactly 1000 m/min, but `64100 / (3846000 / 60000)` is
+ * 1000.0000000000001, so the earlier-finish tie-break would never run. Products of distances
+ * and flight times can also exceed 2^53, where float products round.
+ */
+function compareSpeed(a: Finisher, b: Finisher): number {
+  const left = (a.exactDistance.n << BigInt(b.exactDistance.k)) * BigInt(b.flightMs);
+  const right = (b.exactDistance.n << BigInt(a.exactDistance.k)) * BigInt(a.flightMs);
+  return left > right ? 1 : left < right ? -1 : 0;
 }
 
 // ---------------------------------------------------------------------------

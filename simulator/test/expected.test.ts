@@ -85,6 +85,29 @@ describe('rankResults (hand-computed)', () => {
     assert.deepEqual(rows, [{ ring: 'Q', speed_m_per_min: 1000 }]);
   });
 
+  it('ties speeds that are equal as fractions, so the earlier finish wins (A-RES-5)', () => {
+    // 60000 m in 3600 s and 64100 m in 3846 s: both exactly 1000 m/min, although
+    // 64100 / (3846000 / 60000) is 1000.0000000000001 as a float. Earlier finish first:
+    // B (07:00:00) before A (07:04:06), although A sorts first by ring.
+    const rows = rankResults(
+      RELEASE,
+      [
+        { ring: 'A', loft_id: 'far' },
+        { ring: 'B', loft_id: 'near' },
+      ],
+      { near: 60_000, far: 64_100 },
+      [
+        { ring: 'A', timeMs: at('07:04:06') },
+        { ring: 'B', timeMs: at('07:00:00') },
+      ],
+      [],
+    );
+    assert.deepEqual(rows, [
+      { ring: 'B', speed_m_per_min: 1000 },
+      { ring: 'A', speed_m_per_min: 1000 },
+    ]);
+  });
+
   it('rounds with Math.round(speed * 100) / 100', () => {
     // 100000 m in 7 min = 14285.714285... -> 14285.71; 1000 m in 3 min = 333.333 -> 333.33
     const rows = rankResults(

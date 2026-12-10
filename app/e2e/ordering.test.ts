@@ -104,6 +104,33 @@ describe('ordering and rounding', () => {
     ]);
   });
 
+  test('A-RES-5: speeds equal as fractions tie even when float division would differ', async () => {
+    const p = uid();
+    const r = `${p}-race`;
+    await send(
+      race(
+        r,
+        RELEASE,
+        [
+          { ring: `${p}-A`, loft_id: `${p}-L2` },
+          { ring: `${p}-B`, loft_id: `${p}-L1` },
+        ],
+        { [`${p}-L1`]: 60000, [`${p}-L2`]: 64100 },
+      ),
+      arrival(`${p}-T1`, 1, r, `${p}-A`, at('07:04:06')),
+      arrival(`${p}-T2`, 1, r, `${p}-B`, at('07:00:00')),
+    );
+
+    // B: 60000 m in 3600 s = 1000 m/min exactly, finished 07:00:00.
+    // A: 64100 m in 3846 s = 1000 m/min exactly (64100 / (3846000 / 60000) would be
+    //    1000.0000000000001 as a float), finished 07:04:06.
+    // A tie on speed -> earlier finish first: B, then A, although A sorts first by ring.
+    await expectResults(r, [
+      { ring: `${p}-B`, speed_m_per_min: 1000 },
+      { ring: `${p}-A`, speed_m_per_min: 1000 },
+    ]);
+  });
+
   test('A-RES-4: speed is rounded to two decimals', async () => {
     const p = uid();
     const r = `${p}-race`;

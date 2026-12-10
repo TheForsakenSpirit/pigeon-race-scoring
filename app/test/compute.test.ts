@@ -383,7 +383,7 @@ describe('computeResults: race (A-RACE-*)', () => {
 });
 
 describe('computeResults: speed and order (A-RES-*)', () => {
-  test('A-RES-3/A-RES-4: distance / flight minutes, rounded with Math.round(x * 100) / 100', () => {
+  test('A-RES-3/A-RES-4: distance * 60000 / flight ms, rounded with Math.round(x * 100) / 100', () => {
     const { results } = computeResults(
       input({
         rings: ['A', 'B', 'C'],
@@ -434,6 +434,64 @@ describe('computeResults: speed and order (A-RES-*)', () => {
       results.map((r) => r.ring),
       ['Z', 'A'],
     );
+  });
+
+  test('A-RES-5: speeds equal as fractions are a tie even when float division differs', () => {
+    // 60000 m in 3600 s and 64100 m in 3846 s are both exactly 1000 m/min, but
+    // 64100 / (3846000 / 60000) = 1000.0000000000001 in floats. Exactly equal -> earlier finish
+    // first: B (07:00:00) before A (07:04:06), although A sorts first by ring.
+    const { results } = computeResults(
+      input({
+        entries: [
+          { ring: 'A', loft_id: 'L2' },
+          { ring: 'B', loft_id: 'L1' },
+        ],
+        distances: { L1: 60000, L2: 64100 },
+        events: [arrival('T', 1, 'A', at('07:04:06')), arrival('T', 2, 'B', at('07:00:00'))],
+      }),
+    );
+    assert.deepEqual(results, [
+      { ring: 'B', speed_m_per_min: 1000 },
+      { ring: 'A', speed_m_per_min: 1000 },
+    ]);
+  });
+
+  test('A-RES-5: exact comparison also for products above 2^53 and fractional distances', () => {
+    // A: 1e12 m in 1e9 ms + 1 ms; B: 1e12 m - 1 in 1e9 ms. Products ~1e21 are far above 2^53.
+    // speed(A) = 1e12 / (1e9 + 1), speed(B) = (1e12 - 1) / 1e9; B - A = (1e9 - 1) / (1e9 (1e9 + 1)) > 0.
+    const release = at('06:00:00');
+    const { results } = computeResults(
+      input({
+        release,
+        entries: [
+          { ring: 'A', loft_id: 'L1' },
+          { ring: 'B', loft_id: 'L2' },
+          { ring: 'C', loft_id: 'L3' },
+          { ring: 'D', loft_id: 'L4' },
+        ],
+        // C and D: 0.1 m in 1 ms and 0.2 m in 2 ms are the same double ratio only if 0.2 = 2 * 0.1,
+        // which holds exactly for doubles, so they tie and the earlier finish (C) wins.
+        distances: { L1: 1e12, L2: 1e12 - 1, L3: 0.1, L4: 0.2 },
+        events: [
+          arrival('T', 1, 'A', new Date(release.getTime() + 1e9 + 1)),
+          arrival('T', 2, 'B', new Date(release.getTime() + 1e9)),
+          arrival('T', 3, 'C', new Date(release.getTime() + 1)),
+          arrival('T', 4, 'D', new Date(release.getTime() + 2)),
+        ],
+      }),
+    );
+    assert.deepEqual(
+      results.map((r) => r.ring),
+      ['B', 'A', 'C', 'D'],
+    );
+  });
+
+  test('A-RES-3: speed is distance * 60000 / flight_ms, divided once', () => {
+    // 64100 m in 3846 s: 64100 * 60000 / 3846000 = 1000 exactly.
+    const { results } = computeResults(
+      input({ rings: ['A'], distances: { L1: 64100 }, events: [arrival('T', 1, 'A', at('07:04:06'))] }),
+    );
+    assert.deepEqual(results, [{ ring: 'A', speed_m_per_min: 1000 }]);
   });
 
   test('A-RES-5: equal speed and finish -> ring in code-point order (not locale order)', () => {

@@ -89,10 +89,11 @@ fixes the answer on the next read. For one race:
    ([ADR 0004](docs/adr/0004-clock-correction-by-seq-segments.md)).
 3. **Finish.** The earliest corrected arrival of the bird strictly after `release_at`. This
    skips arrivals before release, repeat arrivals and birds that weren't entered.
-4. **Speed.** `distances_m[entry.loft_id] / flight minutes`. The distance belongs to the loft,
-   so birds in one race fly different distances.
-5. **Order.** Sorted by unrounded speed, then earlier finish, then ring. The speed is rounded
-   with `Math.round(x * 100) / 100` (A-RES-4).
+4. **Speed.** `distances_m[entry.loft_id] * 60000 / flight_ms`, i.e. metres per flight minute.
+   The distance belongs to the loft, so birds in one race fly different distances.
+5. **Order.** Sorted by exact speed (fractions compared by cross-multiplication, so equal speeds
+   really tie), then earlier finish, then ring (A-RES-5). The speed is rounded with
+   `Math.round(x * 100) / 100` for display only (A-RES-4).
 
 Data that looks wrong is logged by the app with the assumption ID, not returned. Examples: a
 timer whose clock was off before any power cut (a "cheating" loft, `A-CLK-7`), ambiguous ring

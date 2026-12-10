@@ -12,7 +12,8 @@
 //     clocks, so every check of a segment gives the same, correct offset (A-CLK-4);
 //   - segment 0 of a cheating timer reads its clock as true time (offset 0, A-CLK-2) until a
 //     check in segment 0 is accepted (A-CLK-7);
-//   - a ring is linked to an entry only through accepted ring_replaced events (A-RING-*).
+//   - a ring is linked to an entry only through accepted ring_replaced events (A-RING-*);
+//   - birds are ordered by their exact speed (a fraction), not by a rounded float (A-RES-5).
 //
 // This only holds if, for every timer, the accepted events are a seq prefix at the moment of
 // the check (no accepted arrival after an unaccepted power_on). The season's delivery plan
@@ -136,19 +137,40 @@ export function rankResults(
     if (a.timeMs > releaseMs && a.timeMs < (finish.get(owner) ?? Infinity)) finish.set(owner, a.timeMs);
   }
 
-  const rows: { ring: string; speed: number; finishMs: number }[] = [];
+  const rows: { ring: string; distanceM: number; flightMs: number; finishMs: number }[] = [];
   for (const [ring, loftId] of entryLoft) {
     const finishMs = finish.get(ring);
     if (finishMs === undefined) continue; // A-RACE-6
     if (!Object.hasOwn(distancesM, loftId)) continue; // A-RACE-5
-    // A-RES-3. Written exactly this way so the double matches: speed = d / (flight_ms / 60000).
-    const speed = (distancesM[loftId] as number) / ((finishMs - releaseMs) / 60_000);
-    rows.push({ ring, speed, finishMs });
+    rows.push({ ring, distanceM: distancesM[loftId] as number, flightMs: finishMs - releaseMs, finishMs });
   }
-  // A-RES-5: unrounded speed, then earlier finish, then ring in code-point order.
-  rows.sort((a, b) => b.speed - a.speed || a.finishMs - b.finishMs || codePointCompare(a.ring, b.ring));
-  // A-RES-4: Math.round(speed * 100) / 100.
-  return rows.map((r) => ({ ring: r.ring, speed_m_per_min: Math.round(r.speed * 100) / 100 }));
+  // A-RES-5: exact speed (fastest first), then earlier finish, then ring in code-point order.
+  rows.sort((a, b) => fasterFirst(a, b) || a.finishMs - b.finishMs || codePointCompare(a.ring, b.ring));
+  // A-RES-3: speed = distance * 60000 / flight_ms (one division, the same double as the app's).
+  // A-RES-4: Math.round(speed * 100) / 100, for display only.
+  return rows.map((r) => ({
+    ring: r.ring,
+    speed_m_per_min: Math.round(((r.distanceM * 60_000) / r.flightMs) * 100) / 100,
+  }));
+}
+
+/**
+ * A-RES-5 on exact speeds: negative if `a` is faster. Compares the fractions distance / flight
+ * by cross-multiplying in BigInt (a.d * b.f vs b.d * a.f), so speeds that are equal as fractions
+ * tie even when their float quotients differ in the last bit. The season only has whole metres
+ * and whole milliseconds, so BigInt of each is exact.
+ */
+function fasterFirst(
+  a: { distanceM: number; flightMs: number },
+  b: { distanceM: number; flightMs: number },
+): number {
+  for (const v of [a.distanceM, a.flightMs, b.distanceM, b.flightMs]) {
+    if (!Number.isSafeInteger(v)) throw new Error(`oracle expects whole metres and milliseconds, got ${v}`);
+  }
+  const aSide = BigInt(a.distanceM) * BigInt(b.flightMs);
+  const bSide = BigInt(b.distanceM) * BigInt(a.flightMs);
+  if (aSide === bSide) return 0;
+  return aSide > bSide ? -1 : 1;
 }
 
 function codePointCompare(a: string, b: string): number {

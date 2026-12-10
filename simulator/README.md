@@ -100,8 +100,9 @@ brief and [ASSUMPTIONS.md](../ASSUMPTIONS.md), not from the app's code, and star
 - the cheating loft's arrivals count at the clock's (wrong) time until a `clock_check` in
   segment 0 is accepted (A-CLK-2, A-CLK-7);
 - a bird entered under an old ring counts only through accepted `ring_replaced` links (A-RING-*);
-- finish = earliest arrival strictly after the release; speed `distance / (flight_ms / 60000)`
-  rounded with `Math.round(speed * 100) / 100`; sorted by unrounded speed, earlier finish, ring.
+- finish = earliest arrival strictly after the release; speed `distance * 60000 / flight_ms`
+  rounded with `Math.round(speed * 100) / 100`; sorted by exact speed (BigInt
+  cross-multiplication), earlier finish, ring.
 
 Late events (a check after the race, a backlog, a late `ring_replaced`, a cheating loft being
 caught) change earlier races. After every race the simulator recomputes earlier races and

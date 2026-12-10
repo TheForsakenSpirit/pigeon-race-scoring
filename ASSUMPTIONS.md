@@ -153,8 +153,10 @@ fill is recorded here. Each assumption has an ID so code, tests and commits can 
 - **A-RES-2. The response is a top-level JSON array** (`application/json`, not JSONL):
   `[{"ring": "...", "speed_m_per_min": 1234.56}]`. A response schema means no other fields
   can appear.
-- **A-RES-3. Speed formula:** `speed_m_per_min = distance_m / (flight_ms / 60000)`, where
-  `flight_ms = finish - release_at`.
+- **A-RES-3. Speed formula:** `speed_m_per_min = distance_m * 60000 / flight_ms`, where
+  `flight_ms = finish - release_at`. This is distance per flight minute, computed with a single
+  division so the double is as close to the exact value as possible (`64100 * 60000 / 3846000`
+  is exactly `1000`; `64100 / (3846000 / 60000)` is `1000.0000000000001`).
 - **A-RES-4. Rounding uses Node's plain `Math.round(speed * 100) / 100`.**
   - It rounds halves up (towards +∞).
   - It works on the binary double, so a value whose exact decimal ends in `5` at the third
@@ -162,8 +164,16 @@ fill is recorded here. Each assumption has an ID so code, tests and commits can 
   - This is accepted. The brief does not specify a rounding mode, and exact `.xx5` speeds are
     rare with real timestamps.
   - The value is a JSON number, so trailing zeros are dropped (`1312.5`, not `1312.50`).
-- **A-RES-5. Sort order:** fastest first, by the unrounded speed. Ties are broken by earlier
-  finish time, then by `ring` ascending (plain code-point order), so the order is stable.
+- **A-RES-5. Sort order:** fastest first, by the **exact** speed, not a rounded or floating
+  point value. Ties are broken by earlier finish time, then by `ring` ascending (plain
+  code-point order), so the order is stable.
+  Speeds are compared as fractions by cross-multiplication (`d1 * flight2` vs `d2 * flight1`)
+  in exact integer arithmetic (BigInt; a fractional distance is a double, which is an integer
+  over a power of two). *Why:* a float quotient breaks ties. 60 000 m in 3 600 s and
+  64 100 m in 3 846 s are both exactly 1000 m/min, but the second evaluates to
+  1000.0000000000001 as a float, so it would win on "speed" and the earlier-finish rule would
+  never run. Products of distances and flight times can also exceed 2^53, where float
+  products round. Rounding (A-RES-4) is for display only.
 
 ## Simulator
 
