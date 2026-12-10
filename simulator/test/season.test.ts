@@ -233,3 +233,49 @@ describe('season determinism and isolation', () => {
     assert.ok(close.sends.length > 0, 'something left for the close');
   });
 });
+
+describe('ring reports and the club book (A-SIM-5)', () => {
+  // Every bird loses a ring before every race and every report is 1-3 races late, so reports of
+  // one bird's replacements often arrive out of order.
+  const cfg = seasonConfig({
+    SIM_SEED: 'rings',
+    SIM_P_RING_LOSS: '1',
+    SIM_P_RING_REPORT_LATE: '1',
+    SIM_P_RING_REPORT_FORGET: '0.3',
+  });
+
+  it('keeps only pending reports, and a late older report never moves the book back', () => {
+    const season = new Season(cfg);
+    const birdOf = new Map<string, (typeof season.birds)[number]>();
+    /** Highest replacement generation reported so far, per bird. */
+    const reported = new Map<(typeof season.birds)[number], number>();
+    let outOfOrder = 0;
+    for (let k = 0; k < 120; k++) {
+      const plan = season.nextRace();
+      // Before this race the book took in every report sent in earlier races: the newest one.
+      for (const bird of season.birds) {
+        const generation = reported.get(bird) ?? 0;
+        assert.equal(bird.bookRing, bird.rings[generation], `race ${k}`);
+        assert.equal(bird.bookGeneration, generation);
+      }
+      for (const bird of season.birds) for (const ring of bird.rings) birdOf.set(ring, bird);
+      for (const s of plan.sends) {
+        if (s.meta.kind !== 'ring' || s.copy) continue;
+        const bird = birdOf.get(s.meta.newRing);
+        assert.ok(bird);
+        const generation = bird.rings.indexOf(s.meta.newRing);
+        if (generation < (reported.get(bird) ?? 0)) outOfOrder++;
+        reported.set(bird, Math.max(reported.get(bird) ?? 0, generation));
+      }
+      // Reports are sent at most 3 races after the loss, one loss per bird per race.
+      assert.ok(season.pendingRingReports <= season.birds.length * 3, `pending ${season.pendingRingReports}`);
+    }
+    assert.ok(outOfOrder > 0, 'some older replacement was reported after a newer one');
+  });
+
+  it('sends every pending report at the close and none after', () => {
+    const { season, close } = play(cfg, 20);
+    assert.equal(season.pendingRingReports, 0);
+    assert.ok(close.ringReports > 0);
+  });
+});

@@ -106,8 +106,10 @@ export interface ClosePlan {
 export interface Bird {
   /** Rings in the order the bird wore them; the last one is the current ring. */
   rings: string[];
-  /** The ring the club has on record (the last replacement it was told about). */
+  /** The ring the club has on record (the newest replacement it was told about). */
   bookRing: string;
+  /** Index of `bookRing` in `rings`: a report of an older replacement never moves the book back. */
+  bookGeneration: number;
   loft: Loft;
   /** Metres per minute in calm weather. */
   baseSpeed: number;
@@ -142,11 +144,13 @@ interface Emitted {
 }
 
 interface RingReport {
-  /** Index of the race window in which the owner sends it; Infinity = never. */
+  /** Index of the race window in which the owner sends it. */
   raceIndex: number;
   bird: Bird;
   oldRing: string;
   newRing: string;
+  /** Index of `newRing` in the bird's `rings`: which replacement this is. */
+  generation: number;
 }
 
 type Occurrence =
@@ -167,7 +171,10 @@ export class Season {
   private readonly rng: Rng;
   private readonly p: Probabilities;
   private readonly cfg: SeasonConfig;
-  private readonly reports: RingReport[] = [];
+  /** Ring reports not sent yet, in the order the rings were lost. Never-sent ones are not kept. */
+  private pendingReports: RingReport[] = [];
+  /** Reports sent in the last race window; the club's book takes them in before the next race. */
+  private sentReports: RingReport[] = [];
   private ringCounter = 0;
   private index = 0;
   private lastWindowEndMs = SEASON_START_MS;
@@ -196,6 +203,7 @@ export class Season {
         const bird: Bird = {
           rings: [ring],
           bookRing: ring,
+          bookGeneration: 0,
           loft,
           baseSpeed: rng.uniform(1050, 1350),
           reliability: rng.uniform(0.9, 0.99),
@@ -219,6 +227,11 @@ export class Season {
 
   get racesPlanned(): number {
     return this.index;
+  }
+
+  /** Ring reports the owners will still send (for tests: bounded, not the whole history). */
+  get pendingRingReports(): number {
+    return this.pendingReports.length;
   }
 
   /** Plans the next race: the club's race event, what the timers record, and when it is sent. */
@@ -261,12 +274,15 @@ export class Season {
         if (rng.chance(p.ringLoss)) this.loseRing(bird, k, stats);
       }
     }
-    // The club's book knows every replacement reported in an earlier race.
-    for (const r of this.reports) {
-      if (r.raceIndex < k && r.bird.rings.indexOf(r.newRing) > r.bird.rings.indexOf(r.bird.bookRing)) {
+    // The club's book knows every replacement reported in an earlier race, each taken in once.
+    // A late report of an older replacement does not move the book back to an older ring.
+    for (const r of this.sentReports) {
+      if (r.generation > r.bird.bookGeneration) {
         r.bird.bookRing = r.newRing;
+        r.bird.bookGeneration = r.generation;
       }
     }
+    this.sentReports = [];
 
     // Weather scales every bird's speed in this race; a headwind also doubles the losses.
     const weather = Math.min(1.2, Math.max(0.7, rng.normal(1, 0.1)));
@@ -473,11 +489,17 @@ export class Season {
     }
 
     // Ring replacements the owners send during this race.
-    for (const r of this.reports) {
-      if (r.raceIndex !== k) continue;
+    const stillPending: RingReport[] = [];
+    for (const r of this.pendingReports) {
+      if (r.raceIndex !== k) {
+        stillPending.push(r);
+        continue;
+      }
       deliver(inWindow(), ringEvent(r), { kind: 'ring', oldRing: r.oldRing, newRing: r.newRing });
       stats.ringReports++;
+      this.sentReports.push(r);
     }
+    this.pendingReports = stillPending;
 
     stats.posts = sends.length;
     this.lastWindowEndMs = windowEndMs;
@@ -524,11 +546,10 @@ export class Season {
         clockChecks++;
       }
     }
-    for (const r of this.reports) {
-      if (r.raceIndex >= this.index && r.raceIndex !== Infinity) {
-        add(atMs + rng.int(0, 600) * SECOND, ringEvent(r), { kind: 'ring', oldRing: r.oldRing, newRing: r.newRing });
-        ringReports++;
-      }
+    // Every pending report is for a race that was never played (raceIndex >= this.index).
+    for (const r of this.pendingReports.splice(0)) {
+      add(atMs + rng.int(0, 600) * SECOND, ringEvent(r), { kind: 'ring', oldRing: r.oldRing, newRing: r.newRing });
+      ringReports++;
     }
     return { atMs, sends: sortSends(sends), flushed, clockChecks, ringReports };
   }
@@ -569,14 +590,12 @@ export class Season {
     const newRing = this.newRing();
     bird.rings.push(newRing);
     stats.ringsLost++;
-    let raceIndex: number;
     if (this.rng.chance(this.p.ringReportForget)) {
-      raceIndex = Infinity;
-      stats.ringReportsForgotten++;
-    } else {
-      raceIndex = this.rng.chance(this.p.ringReportLate) ? k + this.rng.int(1, 3) : k;
+      stats.ringReportsForgotten++; // never sent, so nothing to keep
+      return;
     }
-    this.reports.push({ raceIndex, bird, oldRing, newRing });
+    const raceIndex = this.rng.chance(this.p.ringReportLate) ? k + this.rng.int(1, 3) : k;
+    this.pendingReports.push({ raceIndex, bird, oldRing, newRing, generation: bird.rings.length - 1 });
   }
 }
 
