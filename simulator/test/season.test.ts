@@ -34,7 +34,7 @@ function isTimestamp(v: unknown): boolean {
   const date = new Date(Date.UTC(y as number, (mo as number) - 1, d, h, mi, s));
   return date.getUTCMonth() === (mo as number) - 1 && date.getUTCDate() === d && (h as number) < 24 && (s as number) < 60;
 }
-const isId = (v: unknown) => (typeof v === 'string' && v.length > 0) || (typeof v === 'number' && Number.isFinite(v));
+const isId = (v: unknown) => (typeof v === 'string' && v.length > 0) || Number.isSafeInteger(v);
 const isSeq = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 0;
 
 function problems(e: SimEvent): string[] {

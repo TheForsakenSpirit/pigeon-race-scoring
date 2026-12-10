@@ -46,8 +46,18 @@ fill is recorded here. Each assumption has an ID so code, tests and commits can 
   `7` and `"7"` are the same ID. `loft_id` in `entries` therefore matches the keys of
   `distances_m`, which are always strings in JSON.
   An empty string is rejected.
+  A numeric ID must be a **safe integer** (`Number.isSafeInteger`: an integer between
+  -(2^53-1) and 2^53-1, either sign). Any other number (above 2^53, fractional, or a huge
+  exponent form such as `1e300`) is rejected with 400, and the error tells the sender to send
+  that ID as a string. The check is on the parsed value, so `1e3` and `1000.0` are the integer
+  `1000`, as JSON defines them; only the value matters.
   *Why:* the brief never says which type IDs are. Rejecting numbers would silently lose the
-  grader's events if their scenario uses them.
+  grader's events if their scenario uses them. But the body has already been through
+  `JSON.parse`, which rounds every number to a double: `9007199254740992` and
+  `9007199254740993` both arrive as `9007199254740992`, so two birds or two timers would
+  silently become one. A safe integer is guaranteed to be exactly what was sent; for anything
+  else a 400 is better than a wrong merge, because the sender can fix it (a string ID has no
+  limit on digits).
 - **A-IN-5. Time precision.** Timestamps are ISO 8601 UTC and may carry fractional seconds.
   Internally they are kept with millisecond precision; digits beyond milliseconds are
   truncated. Explicit offsets (`+03:00`) are accepted and converted to UTC. A time without a

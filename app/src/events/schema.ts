@@ -7,7 +7,7 @@
 import { isTimestamp } from './timestamp.ts';
 
 /**
- * An ID as posted: a non-empty string or a number (A-IN-4a). The ingest service turns numbers
+ * An ID as posted: a non-empty string or a safe-integer number (A-IN-4a). The ingest service turns numbers
  * into their string form, so `7` and `"7"` are the same ID; everything after ingest sees `string`.
  */
 export type Id = string | number;
@@ -65,9 +65,55 @@ export const TIMESTAMP_FORMAT = 'iso-timestamp';
 /** Ajv format definition; registered on the app's Ajv instance in app.ts. */
 export const timestampFormat = { type: 'string', validate: isTimestamp } as const;
 
-// A-IN-4a: an ID is a non-empty string or a number (minLength applies to strings only).
-// The union type needs Ajv's `allowUnionTypes` (set in app.ts).
-const id = { type: ['string', 'number'], minLength: 1 } as const;
+/**
+ * Name of the custom Ajv keyword that limits a numeric ID to a safe integer (A-IN-4a); the
+ * keyword is registered on the app's Ajv instance in app.ts.
+ */
+export const SAFE_INTEGER_ID_KEYWORD = 'safeIntegerId';
+
+/**
+ * A-IN-4a: a numeric ID must be a safe integer (any sign). The body has already been through
+ * JSON.parse, which rounds every number to a double: `9007199254740993` arrives here as
+ * `9007199254740992`, so two different IDs above 2^53 would silently become one. Only a safe
+ * integer is guaranteed to be exactly the number that was sent, and its string form is
+ * unambiguous; anything else (unsafe, fractional) must be sent as a string.
+ */
+const SAFE_INTEGER_ID_MESSAGE =
+  'a numeric ID must be an integer between -(2^53-1) and 2^53-1; send any other ID as a string ' +
+  '(e.g. "9007199254740993")';
+
+interface KeywordError {
+  keyword: string;
+  message: string;
+  params: object;
+}
+
+interface KeywordValidate {
+  (enabled: boolean, data: number): boolean;
+  errors?: KeywordError[];
+}
+
+const validateSafeIntegerId: KeywordValidate = (enabled, data) => {
+  const ok = !enabled || Number.isSafeInteger(data);
+  // A fresh error object every time: Ajv fills in its instancePath in place.
+  validateSafeIntegerId.errors = ok
+    ? undefined
+    : [{ keyword: SAFE_INTEGER_ID_KEYWORD, message: SAFE_INTEGER_ID_MESSAGE, params: {} }];
+  return ok;
+};
+
+export const safeIntegerIdKeyword = {
+  keyword: SAFE_INTEGER_ID_KEYWORD,
+  type: 'number',
+  schemaType: 'boolean',
+  errors: true,
+  validate: validateSafeIntegerId,
+} as const;
+
+// A-IN-4a: an ID is a non-empty string or a safe-integer number (minLength applies to strings
+// only, the custom keyword to numbers only). The union type needs Ajv's `allowUnionTypes`
+// (set in app.ts).
+const id = { type: ['string', 'number'], minLength: 1, [SAFE_INTEGER_ID_KEYWORD]: true } as const;
 const timestamp = { type: 'string', format: TIMESTAMP_FORMAT } as const;
 // A-IN-4: seq is a non-negative integer. Capped so it survives a round trip through a JS number.
 const seq = { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER } as const;

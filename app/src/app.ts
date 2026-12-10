@@ -6,7 +6,7 @@ import { registerErrorHandlers } from './errors.ts';
 import { createIngest } from './events/ingest.ts';
 import type { IngestEvent } from './events/ingest.ts';
 import { eventRoutes } from './events/routes.ts';
-import { TIMESTAMP_FORMAT, timestampFormat } from './events/schema.ts';
+import { TIMESTAMP_FORMAT, safeIntegerIdKeyword, timestampFormat } from './events/schema.ts';
 import { createRaceRepository } from './results/repository.ts';
 import type { LoadRaceInput } from './results/repository.ts';
 import { resultRoutes } from './results/routes.ts';
@@ -40,6 +40,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         // IDs are `type: ['string', 'number']` (A-IN-4a).
         allowUnionTypes: true,
         formats: { [TIMESTAMP_FORMAT]: timestampFormat },
+        // A-IN-4a: a numeric ID must be a safe integer.
+        keywords: [safeIntegerIdKeyword],
       },
     },
   });

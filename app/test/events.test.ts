@@ -114,14 +114,14 @@ describe('POST /events: accepted', () => {
     }
   });
 
-  test('A-IN-4a: every ID may be a number', async (t) => {
+  test('A-IN-4a: every ID may be a number (a safe integer of any sign)', async (t) => {
     const { post, received } = setup(t);
     const numeric = [
       { ...valid.race, race_id: 7, entries: [{ ring: 1001, loft_id: 3 }], distances_m: { 3: 60000 } },
       { ...valid.arrival, timer_id: 5, race_id: 7, ring: 1001 },
-      { ...valid.power_on, timer_id: 5 },
-      { ...valid.clock_check, timer_id: 5 },
-      { ...valid.ring_replaced, old_ring: 1001, new_ring: 1002.5 },
+      { ...valid.power_on, timer_id: 0 },
+      { ...valid.clock_check, timer_id: -5 },
+      { ...valid.ring_replaced, old_ring: Number.MAX_SAFE_INTEGER, new_ring: -Number.MAX_SAFE_INTEGER },
     ];
     for (const event of numeric) {
       const res = await post(event);
@@ -129,6 +129,19 @@ describe('POST /events: accepted', () => {
     }
     // The route passes the event on as posted; the ingest service normalizes it.
     assert.deepEqual(received, numeric);
+  });
+
+  test('A-IN-4a: an integer written with an exponent or a fraction of zero is that integer', async (t) => {
+    // JSON.parse gives the same number for 1e3 and 1000.0 as for 1000; the check is on the value.
+    const { post, received } = setup(t);
+    for (const raw of ['1e3', '1000.0']) {
+      const res = await post(`{"type":"power_on","timer_id":${raw},"seq":1,"clock":"${T}"}`);
+      assert.equal(res.statusCode, 202, res.body);
+    }
+    assert.deepEqual(
+      received.map((e) => (e as { timer_id: unknown }).timer_id),
+      [1000, 1000],
+    );
   });
 
   test('a JSON body is parsed whatever the content type says', async (t) => {
@@ -204,6 +217,31 @@ describe('POST /events: rejected with 400 {"error", "details"}', () => {
     ['zero distance', { ...valid.race, distances_m: { L1: 0 } }],
     ['negative distance', { ...valid.race, distances_m: { L1: -5 } }],
   ];
+  // A-IN-4a: JSON.parse has already rounded a number that is not a safe integer, so it may not
+  // be the ID that was sent (9007199254740993 arrives as 9007199254740992). Raw bodies, because
+  // JSON.stringify could not even write the original digits.
+  const unsafeIds: [string, string][] = [
+    ['an ID above 2^53 (rounded by JSON.parse)', `{"type":"power_on","timer_id":9007199254740993,"seq":1,"clock":"${T}"}`],
+    ['an ID of exactly 2^53', `{"type":"ring_replaced","old_ring":"UA-1","new_ring":9007199254740992}`],
+    ['an ID below -(2^53-1)', `{"type":"ring_replaced","old_ring":-9007199254740993,"new_ring":"UA-2"}`],
+    ['a fractional ID', `{"type":"ring_replaced","old_ring":"UA-1","new_ring":1002.5}`],
+    ['a huge ID in exponent form', `{"type":"arrival","timer_id":"T1","seq":1,"race_id":1e300,"ring":"UA-1","clock":"${T}"}`],
+    [
+      'a fractional ID in an entry',
+      `{"type":"race","race_id":"R1","release_at":"${T}","entries":[{"ring":"UA-1","loft_id":0.5}],"distances_m":{}}`,
+    ],
+  ];
+  for (const [name, raw] of unsafeIds) {
+    test(`A-IN-4a: ${name} is rejected and the sender is told to use a string`, async (t) => {
+      const { post, received } = setup(t);
+      const body = assertRejected(await post(raw), 'invalid_event');
+      assert.equal(body.details.length, 1, JSON.stringify(body.details));
+      assert.match(body.details[0]?.message ?? '', /as a string/);
+      assert.match(body.details[0]?.path ?? '', /^\/(timer_id|old_ring|new_ring|race_id|entries\/0\/loft_id)$/);
+      assert.equal(received.length, 0);
+    });
+  }
+
   for (const [name, event] of wrong) {
     test(name, async (t) => {
       const { post, received } = setup(t);
@@ -304,10 +342,10 @@ describe('normalizeEvent (A-IN-4a)', () => {
       clock: T,
       true_time: T,
     });
-    assert.deepEqual(normalizeEvent({ type: 'ring_replaced', old_ring: 1001, new_ring: 1002.5 }), {
+    assert.deepEqual(normalizeEvent({ type: 'ring_replaced', old_ring: 1001, new_ring: -1002 }), {
       type: 'ring_replaced',
       old_ring: '1001',
-      new_ring: '1002.5',
+      new_ring: '-1002',
     });
   });
 

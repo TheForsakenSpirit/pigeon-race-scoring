@@ -127,6 +127,19 @@ describe('POST /events: accepted events', () => {
     for (const event of events) assertAccepted(await postEvent(event));
   });
 
+  test('A-IN-4a: a numeric ID up to 2^53-1 is the same ID as its string form', async () => {
+    // Number.MAX_SAFE_INTEGER - a random offset: large, still exact after JSON.parse, unique per run.
+    const p = uid();
+    const r = `${p}-race`;
+    const ring = Number.MAX_SAFE_INTEGER - numericUid();
+    await send(
+      race(r, RELEASE, [{ ring: String(ring), loft_id: `${p}-L1` }], { [`${p}-L1`]: 60000 }),
+      arrival(`${p}-T`, 1, r, ring, at('07:00:00')),
+    );
+
+    await expectResults(r, [{ ring: String(ring), speed_m_per_min: 1000 }]);
+  });
+
   test('A-IN-5: timestamps with fractional seconds are accepted and kept to the millisecond', async () => {
     const p = uid();
     const r = `${p}-race`;
@@ -211,6 +224,27 @@ describe('POST /events: rejected events', () => {
     assertRejected(await postEvent(arrival(`${p}-T`, 1, `${p}-race`, '', at('07:00:00'))));
     assertRejected(await postEvent(race('', RELEASE, [{ ring: `${p}-A`, loft_id: `${p}-L1` }], { [`${p}-L1`]: 60000 })));
     assertRejected(await postEvent(ringReplaced(`${p}-A`, '')));
+  });
+
+  test('A-IN-4a: a numeric ID that is not a safe integer is rejected; its string form is accepted', async () => {
+    const p = uid();
+    const r = `${p}-race`;
+    // 20 digits, unique per run: above 2^53, so JSON.parse would round it as a number.
+    const big = `${numericUid()}`.padEnd(20, '7');
+    await send(race(r, RELEASE, [{ ring: big, loft_id: `${p}-L1` }], { [`${p}-L1`]: 60000 }));
+
+    // The raw body carries the exact digits; JSON.stringify of a number could not.
+    const unsafe = await postRaw(
+      `{"type":"arrival","timer_id":"${p}-T","seq":1,"race_id":"${r}","ring":${big},"clock":"${at('07:00:00')}"}`,
+    );
+    assertRejected(unsafe);
+    assert.match(JSON.stringify(unsafe.body), /as a string/);
+    assertRejected(await postRaw(`{"type":"ring_replaced","old_ring":"${p}-A","new_ring":1.5}`));
+    await expectResults(r, []);
+
+    // The same digits as a string are an ordinary ID.
+    await send(arrival(`${p}-T`, 1, r, big, at('07:00:00')));
+    await expectResults(r, [{ ring: big, speed_m_per_min: 1000 }]);
   });
 
   test('A-IN-4: a rejected event has no effect on results', async () => {
