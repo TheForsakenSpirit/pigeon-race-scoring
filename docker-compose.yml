@@ -3,6 +3,7 @@
 #   docker compose up --build      # start everything (db -> migrate -> app -> simulator)
 #   docker compose down            # stop; data stays in the `pgdata` volume
 #   docker compose down -v         # stop AND wipe the database
+#   ./scripts/verify.sh            # all tests + randomized check, Docker only
 #
 # Optional demo data (NOT loaded automatically; ingest is idempotent, so rerunning is safe):
 #   docker compose run --rm migrate node src/db/seed.ts
@@ -111,6 +112,30 @@ services:
         condition: service_healthy
     init: true # tini as PID 1: forwards SIGTERM, reaps zombies
     restart: unless-stopped
+
+  # Tests, in Docker only (no Node needed on the host). Not started by `up` (profile).
+  # `docker compose run` enables the profile for the named service:
+  #   docker compose run --rm --build app-tests        # typecheck + unit + e2e vs the app
+  #   docker compose run --rm --build simulator-tests  # simulator unit tests
+  # Or everything at once: ./scripts/verify.sh
+  app-tests:
+    profiles: ["test"]
+    build:
+      context: ./app
+      target: test
+    image: breeze-app-test
+    environment:
+      BASE_URL: http://app:3000
+    depends_on:
+      app:
+        condition: service_healthy
+
+  simulator-tests:
+    profiles: ["test"]
+    build:
+      context: ./simulator
+      target: test
+    image: breeze-simulator-test
 
 volumes:
   pgdata:

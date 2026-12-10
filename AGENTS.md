@@ -21,6 +21,8 @@ Follow the existing TypeScript style with two-space indentation, single quotes, 
 
 Both packages use Node’s built-in test runner. Name tests `*.test.ts`, place them in the package’s `test/` directory, and run `pnpm test` from the package root. For API behavior across requests, add a case to `app/e2e/`. Run `pnpm test:e2e` from `app/` against the running API. Use `uid()` from `e2e/helpers.ts` to isolate test data across runs against a persistent database.
 
+Before committing, run `./scripts/verify.sh` from the repository root. It runs every check with Docker only: typecheck, unit and e2e tests, simulator tests, and a randomized simulator check that must end in `0 MISMATCH`.
+
 ## Commits and Pull Requests
 
 Use a short imperative subject that names the affected behavior, such as `Add clock drift cases to results tests`. In the pull request, describe the behavior change and list the checks you ran. Reference the relevant assumption when changing scoring rules.

@@ -5,7 +5,6 @@ pnpm-debug.log*
 .gitignore
 .env
 .env.*
-test
 tsconfig.json
 pnpm-lock.yaml
 Dockerfile
