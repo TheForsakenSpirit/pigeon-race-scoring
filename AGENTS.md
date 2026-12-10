@@ -10,7 +10,7 @@ Consult `REQUIREMENTS.md` for the API contract and `ASSUMPTIONS.md` for scoring 
 
 - From the repository root, run `docker compose up -d --build` to build the images, start PostgreSQL, apply migrations, and launch the API and simulator. The API defaults to `http://localhost:3000`.
 - Use Node.js 24 and pnpm 10.33.2 for local development. Run `pnpm install --frozen-lockfile` in the package you are editing (`app/` or `simulator/`).
-- From `app/`, run `pnpm dev` for watch mode. Set `DATABASE_URL` to a reachable PostgreSQL instance for database-backed routes.
+- From `app/`, run `pnpm dev` for watch mode. Set `DATABASE_URL` (or the `PGHOST`, `PGUSER`, `PGPASSWORD`, `PGDATABASE` variables) to a reachable PostgreSQL instance for database-backed routes.
 - After editing `app/src/db/schema.ts`, run `pnpm db:generate` from `app/` and commit the generated migration and metadata together.
 
 ## Coding Style

@@ -4,7 +4,7 @@ import { createDatabase } from './db/client.ts';
 
 const config = loadConfig();
 // The pool is lazy, so a database that is not up yet does not block startup or /healthz.
-const database = config.databaseUrl ? createDatabase(config.databaseUrl) : undefined;
+const database = config.database ? createDatabase(config.database) : undefined;
 const app = buildApp({ config, db: database?.db });
 
 if (database) {
@@ -30,7 +30,9 @@ process.once('SIGTERM', (signal) => void shutdown(signal));
 process.once('SIGINT', (signal) => void shutdown(signal));
 
 if (!database) {
-  app.log.warn('DATABASE_URL is not set; POST /events and GET /races/:race_id/results will answer 503');
+  app.log.warn(
+    'no database configured (neither DATABASE_URL nor PGHOST is set); POST /events and GET /races/:race_id/results will answer 503',
+  );
 }
 
 try {

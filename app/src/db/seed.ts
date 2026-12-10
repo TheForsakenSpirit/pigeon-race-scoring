@@ -1,7 +1,7 @@
 // Inserts a small demo season through the same ingest service as POST /events.
 // Ingest is idempotent (A-IN-2), so running it again changes nothing.
 //
-//   DATABASE_URL=postgres://... pnpm db:seed
+//   DATABASE_URL=postgres://... pnpm db:seed     (or PGHOST, PGUSER, PGPASSWORD, ... instead)
 //
 // Demo race `demo-2026-06-01`, released 06:00:00Z. Expected results:
 //   UA-26-0001  60000 m, finish 07:00:00 (60 min)          -> 1000
@@ -12,7 +12,7 @@
 import { createIngest } from '../events/ingest.ts';
 import type { IngestLogger } from '../events/ingest.ts';
 import type { Event } from '../events/schema.ts';
-import { createDatabase, requireDatabaseUrl } from './client.ts';
+import { createDatabase, requireDatabaseConfig } from './client.ts';
 
 const RACE = 'demo-2026-06-01';
 const t = (time: string) => `2026-06-01T${time}Z`;
@@ -47,7 +47,7 @@ const demoEvents: Event[] = [
 ];
 
 async function main(): Promise<void> {
-  const database = createDatabase(requireDatabaseUrl());
+  const database = createDatabase(requireDatabaseConfig());
   const log: IngestLogger = { warn: (obj, msg) => console.warn(msg, obj) };
   const ingest = createIngest(database.db);
   try {

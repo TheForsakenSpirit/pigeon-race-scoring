@@ -13,9 +13,15 @@
 
 name: breeze
 
-# Shared by every service that runs the app image (app, migrate).
+# Shared by every service that runs the app image (app, migrate). Discrete node-postgres
+# settings rather than a DATABASE_URL: a URL would have to percent-encode the password, while
+# PGPASSWORD takes it literally, exactly as Postgres got it from POSTGRES_PASSWORD.
 x-database-env: &database-env
-  DATABASE_URL: postgres://${POSTGRES_USER:-breeze}:${POSTGRES_PASSWORD:-breeze}@db:5432/${POSTGRES_DB:-breeze}
+  PGHOST: db
+  PGPORT: "5432"
+  PGUSER: ${POSTGRES_USER:-breeze}
+  PGPASSWORD: ${POSTGRES_PASSWORD:-breeze}
+  PGDATABASE: ${POSTGRES_DB:-breeze}
 
 services:
   db:
@@ -43,7 +49,7 @@ services:
   # One-shot: applies the committed SQL migrations (app/drizzle), then exits.
   # Runs on every `up`; already applied migrations are skipped (tracked in
   # drizzle.__drizzle_migrations), so a rerun is a no-op. Exit 0 = ok, 1 = failed,
-  # 2 = DATABASE_URL missing; on non-zero the app is not started.
+  # 2 = no database configured; on non-zero the app is not started.
   # Logs: `docker compose logs migrate`.
   migrate:
     # Reuses the image built by `app` (same tag, no `build:` of its own), so the

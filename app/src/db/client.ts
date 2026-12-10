@@ -6,6 +6,8 @@
 import pg from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { databaseConfig } from '../config.ts';
+import type { DatabaseConfig } from '../config.ts';
 import * as schema from './schema.ts';
 
 export type Db = NodePgDatabase<typeof schema>;
@@ -17,8 +19,12 @@ export interface Database {
   close(): Promise<void>;
 }
 
-export function createDatabase(connectionString: string): Database {
-  const pool = new pg.Pool({ connectionString, max: 10, connectionTimeoutMillis: 5_000 });
+/**
+ * Without a connection string, node-postgres takes host, port, user, password and database from
+ * PGHOST, PGPORT, PGUSER, PGPASSWORD and PGDATABASE (see DatabaseConfig).
+ */
+export function createDatabase(config: DatabaseConfig): Database {
+  const pool = new pg.Pool({ connectionString: config.connectionString, max: 10, connectionTimeoutMillis: 5_000 });
   // An idle client can fail (e.g. the database restarts). Without a listener that error would
   // crash the process; the pool drops the client and the next query gets a fresh one.
   pool.on('error', (err) => {
@@ -33,12 +39,12 @@ export function createDatabase(connectionString: string): Database {
   };
 }
 
-/** Reads DATABASE_URL or exits with a clear message. For the CLI entrypoints. */
-export function requireDatabaseUrl(env: NodeJS.ProcessEnv = process.env): string {
-  const url = env.DATABASE_URL;
-  if (!url) {
-    console.error('DATABASE_URL is not set');
+/** Reads the database settings (DATABASE_URL or PG*) or exits with a clear message. For the CLI entrypoints. */
+export function requireDatabaseConfig(env: NodeJS.ProcessEnv = process.env): DatabaseConfig {
+  const config = databaseConfig(env);
+  if (!config) {
+    console.error('no database configured: set DATABASE_URL, or PGHOST (with PGPORT, PGUSER, PGPASSWORD, PGDATABASE)');
     process.exit(2);
   }
-  return url;
+  return config;
 }
