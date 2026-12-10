@@ -20,6 +20,18 @@ export async function eventRoutes(app: FastifyInstance, { ingest }: EventRoutesO
   app.removeAllContentTypeParsers();
   app.addContentTypeParser('*', { parseAs: 'string' }, app.getDefaultJsonParser('error', 'error'));
 
+  // A-IN-7: because any content type is read as JSON, a web page could POST an event as
+  // text/plain, a "simple" request that a browser sends cross-origin without a CORS preflight.
+  // Browsers always add Origin to a cross-origin POST; timers, curl and server-side clients
+  // normally send none. So an Origin from another host is refused before the body is read.
+  app.addHook('onRequest', async (request) => {
+    const origin = request.headers.origin;
+    if (origin !== undefined && !isSameOrigin(origin, request.headers.host)) {
+      request.log.warn({ origin, host: request.headers.host }, 'A-IN-7: cross-origin POST /events refused');
+      throw new HttpError(403, 'cross_origin_forbidden');
+    }
+  });
+
   app.post<{ Body: Event }>(
     '/events',
     {
@@ -35,4 +47,21 @@ export async function eventRoutes(app: FastifyInstance, { ingest }: EventRoutesO
       return reply.code(202).send({ status: 'accepted' });
     },
   );
+}
+
+/**
+ * A-IN-7: true if the Origin header names the host this request was sent to. Compared by
+ * host and port (the scheme is not known behind a proxy); default ports are normalized, so
+ * `http://localhost` matches `Host: localhost:80`. `Origin: null` (sandboxed frames, file://)
+ * is never same-origin.
+ */
+export function isSameOrigin(origin: string, host: string | undefined): boolean {
+  if (host === undefined || host === '') return false;
+  try {
+    const from = new URL(origin);
+    if (from.protocol !== 'http:' && from.protocol !== 'https:') return false;
+    return from.host === new URL(`${from.protocol}//${host}`).host;
+  } catch {
+    return false;
+  }
 }

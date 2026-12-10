@@ -6,6 +6,7 @@ import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildApp } from '../src/app.ts';
 import { normalizeEvent } from '../src/events/ingest.ts';
+import { isSameOrigin } from '../src/events/routes.ts';
 import type { IngestEvent } from '../src/events/ingest.ts';
 import type { Event } from '../src/events/schema.ts';
 
@@ -299,6 +300,61 @@ describe('POST /events: rejected with 400 {"error", "details"}', () => {
     const { post } = setup(t);
     assertRejected(await post({ ...valid.clock_check, true_time: 'noon' }), 'invalid_event');
     assertRejected(await post({ ...valid.race, release_at: 'noon' }), 'invalid_event');
+  });
+});
+
+describe('POST /events: cross-origin requests (A-IN-7)', () => {
+  const forbidden = { error: 'cross_origin_forbidden', details: [] };
+
+  test('a browser POST from another origin is refused with 403, before ingest', async (t) => {
+    const { post, received } = setup(t);
+    for (const origin of ['https://evil.example', 'http://localhost:8080', 'null', 'http://localhost.evil.example']) {
+      for (const contentType of ['text/plain', 'application/json']) {
+        const res = await post(valid.arrival, { 'content-type': contentType, origin, host: 'localhost' });
+        assert.equal(res.statusCode, 403, `${origin} ${contentType}: ${res.body}`);
+        assert.match(String(res.headers['content-type']), /^application\/json/);
+        assert.deepEqual(res.json(), forbidden);
+      }
+    }
+    assert.equal(received.length, 0);
+  });
+
+  test('also when the body is not valid JSON (refused before parsing)', async (t) => {
+    const { post } = setup(t);
+    const res = await post('not json', { 'content-type': 'text/plain', origin: 'https://evil.example' });
+    assert.equal(res.statusCode, 403);
+    assert.deepEqual(res.json(), forbidden);
+  });
+
+  test('no Origin (timers, curl, server clients) and a same-origin Origin are accepted', async (t) => {
+    const { post, received } = setup(t);
+    assert.equal((await post(valid.arrival, { 'content-type': 'text/plain' })).statusCode, 202);
+    const same = await post(valid.power_on, {
+      'content-type': 'application/json',
+      origin: 'http://localhost:3300',
+      host: 'localhost:3300',
+    });
+    assert.equal(same.statusCode, 202, same.body);
+    assert.equal(received.length, 2);
+  });
+
+  test('GET results is not affected by Origin', async (t) => {
+    const app = buildApp({ logger: false, loadRace: async () => undefined });
+    t.after(() => app.close());
+    const res = await app.inject({ method: 'GET', url: '/races/R1/results', headers: { origin: 'https://evil.example' } });
+    assert.equal(res.statusCode, 404);
+  });
+
+  test('isSameOrigin compares host and port, normalizing default ports', () => {
+    assert.ok(isSameOrigin('http://localhost:3000', 'localhost:3000'));
+    assert.ok(isSameOrigin('http://localhost', 'localhost:80'));
+    assert.ok(isSameOrigin('https://Breeze.Example', 'breeze.example'));
+    assert.ok(!isSameOrigin('http://localhost:3001', 'localhost:3000'));
+    assert.ok(!isSameOrigin('https://evil.example', 'localhost:3000'));
+    assert.ok(!isSameOrigin('null', 'localhost:3000'));
+    assert.ok(!isSameOrigin('file://', 'localhost'));
+    assert.ok(!isSameOrigin('http://localhost:3000', undefined));
+    assert.ok(!isSameOrigin('not a url', 'localhost'));
   });
 });
 

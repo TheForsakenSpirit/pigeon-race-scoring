@@ -21,10 +21,16 @@ export interface HttpResult {
   body: unknown;
 }
 
-async function request(method: 'GET' | 'POST', path: string, rawBody?: string): Promise<HttpResult> {
-  const init: RequestInit = { method, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) };
+async function request(
+  method: 'GET' | 'POST',
+  path: string,
+  rawBody?: string,
+  headers: Record<string, string> = {},
+): Promise<HttpResult> {
+  // Node's fetch sends no Origin header unless one is given here (A-IN-7).
+  const init: RequestInit = { method, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS), headers };
   if (rawBody !== undefined) {
-    init.headers = { 'content-type': 'application/json' };
+    init.headers = { 'content-type': 'application/json', ...headers };
     init.body = rawBody;
   }
   const res = await fetch(`${BASE_URL}${path}`, init);
@@ -41,6 +47,11 @@ async function request(method: 'GET' | 'POST', path: string, rawBody?: string): 
 /** POST /events with an arbitrary (possibly invalid) raw body. */
 export function postRaw(raw: string): Promise<HttpResult> {
   return request('POST', '/events', raw);
+}
+
+/** POST /events with a raw body and extra request headers (e.g. Origin, content-type). */
+export function postWithHeaders(raw: string, headers: Record<string, string>): Promise<HttpResult> {
+  return request('POST', '/events', raw, headers);
 }
 
 /** POST /events with one event serialized as JSON. */

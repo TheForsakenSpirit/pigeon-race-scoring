@@ -41,7 +41,7 @@ If port 3000 is taken, use `APP_PORT=3300 docker compose up --build`. Everything
 
 | Endpoint | Behaviour |
 |---|---|
-| `POST /events` | One JSON event per request (`race`, `arrival`, `power_on`, `clock_check`, `ring_replaced`). `202 {"status":"accepted"}`, also for duplicates. `400 {"error","details"}` only for unusable events. |
+| `POST /events` | One JSON event per request (`race`, `arrival`, `power_on`, `clock_check`, `ring_replaced`). `202 {"status":"accepted"}`, also for duplicates. `400 {"error","details"}` only for unusable events. `403` for a cross-origin browser request (A-IN-7). |
 | `GET /races/{race_id}/results` | `200 [{"ring":"UA-26-0001","speed_m_per_min":1234.56}]`, fastest first. `200 []` if no bird has finished yet. `404 {"error":"race_not_found","details":[]}` if the race was never registered. |
 | `GET /healthz` | `200 {"status":"ok"}`. |
 

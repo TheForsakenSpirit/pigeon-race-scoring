@@ -45,7 +45,7 @@ Compose does not publish the database port. To run `pnpm dev` on the host agains
 
 **Dependency injection for tests:** `buildApp()` in `app.ts` accepts `db`, or the `ingest` and `loadRace` overrides. Unit tests call `buildApp({ loadRace })` with in-memory inputs and use `app.inject`, so they need no database. When no `DATABASE_URL` is set, the app still starts: `/healthz` works, and the DB routes return 503.
 
-**Fastify Ajv settings matter:** `app.ts` sets `coerceTypes: false` (A-IN-4 rejects `"1"` for `seq`), `removeAdditional: false` (the posted body is stored raw in `payload` for audit), and `discriminator: true`. The events plugin replaces all content-type parsers so that any body is parsed as JSON.
+**Fastify Ajv settings matter:** `app.ts` sets `coerceTypes: false` (A-IN-4 rejects `"1"` for `seq`), `removeAdditional: false` (the posted body is stored raw in `payload` for audit), and `discriminator: true`. The events plugin replaces all content-type parsers so that any body is parsed as JSON; to keep that from opening the endpoint to cross-site browser POSTs, it refuses a request whose `Origin` is not same-origin (A-IN-7).
 
 **DB schema** (`db/schema.ts`): `timer_events` holds arrivals, `power_on`, and `clock_check` in one table with PK `(timer_id, seq)`. `races` keeps `entries` and `distances_m` as jsonb, and the first race posted wins. `ring_links` stores undirected edges. Migrations are generated SQL in `app/drizzle/`. The one-shot compose `migrate` service applies them before `app` starts.
 

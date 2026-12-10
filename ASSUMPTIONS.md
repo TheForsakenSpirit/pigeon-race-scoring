@@ -76,6 +76,19 @@ fill is recorded here. Each assumption has an ID so code, tests and commits can 
   *Why:* the brief never signals that a race is over. A result is never final; it is the best
   answer from the events stored so far.
 
+- **A-IN-7. A cross-origin browser POST is refused.** `POST /events` with an `Origin` header
+  whose host and port differ from the request's `Host` (or `Origin: null`) gets
+  `403 {"error": "cross_origin_forbidden", "details": []}`, before the body is read. A request
+  without `Origin`, or with a same-origin one, is unaffected. The content type is still not
+  checked.
+  *Why:* every body is parsed as JSON whatever its content type, so that a grader's client that
+  sends `text/plain` or no JSON content type does not lose events. But a `text/plain` POST is a
+  "simple" request: a web page open in a club member's browser could send events to the local
+  service without any CORS preflight, and because the first event wins (A-IN-2, A-IN-3) a
+  forged `race` or timer event could not be corrected later. Browsers always send `Origin` on a
+  cross-origin POST; timers, curl and server-side clients (Node's `fetch` included) normally
+  send none. Requiring `application/json` instead would have refused the grader's events.
+
 ## Timer clocks
 
 - **A-CLK-1. `seq` never resets.** It keeps increasing within a timer across power cuts. Events

@@ -3,6 +3,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  BASE_URL,
   RELEASE,
   arrival,
   at,
@@ -11,6 +12,7 @@ import {
   numericUid,
   postEvent,
   postRaw,
+  postWithHeaders,
   powerOn,
   race,
   ringReplaced,
@@ -254,5 +256,36 @@ describe('POST /events: rejected events', () => {
     assertRejected(await postEvent({ ...arrival(`${p}-T`, 1, r, `${p}-A`, at('07:00:00')), seq: 'one' }));
 
     await expectResults(r, []);
+  });
+});
+
+describe('POST /events: cross-origin requests (A-IN-7)', () => {
+  test('a cross-origin POST (as a browser would send it) is refused with 403 and not stored', async () => {
+    const p = uid();
+    const r = `${p}-race`;
+    await send(race(r, RELEASE, [{ ring: `${p}-A`, loft_id: `${p}-L1` }], { [`${p}-L1`]: 60000 }));
+
+    // A "simple" request: text/plain needs no CORS preflight, so a web page could send it.
+    const res = await postWithHeaders(JSON.stringify(arrival(`${p}-T`, 1, r, `${p}-A`, at('07:00:00'))), {
+      'content-type': 'text/plain',
+      origin: 'https://evil.example',
+    });
+    assert.equal(res.status, 403, res.text);
+    assert.match(res.contentType, /^application\/json/);
+    assert.deepEqual(res.body, { error: 'cross_origin_forbidden', details: [] });
+    await expectResults(r, []);
+
+    // The same event without Origin (a timer, curl) is accepted: first write wins, so the
+    // refused copy must not have taken (timer_id, seq).
+    await send(arrival(`${p}-T`, 1, r, `${p}-A`, at('07:00:00')));
+    await expectResults(r, [{ ring: `${p}-A`, speed_m_per_min: 1000 }]);
+  });
+
+  test('a same-origin POST is accepted', async () => {
+    const p = uid();
+    const res = await postWithHeaders(JSON.stringify(ringReplaced(`${p}-A`, `${p}-B`)), {
+      origin: new URL(BASE_URL).origin,
+    });
+    assertAccepted(res);
   });
 });
