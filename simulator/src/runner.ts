@@ -42,13 +42,15 @@ export function runPassed(summary: RunSummary, cfg: Pick<Config, 'verify'>): boo
 }
 
 /** Races kept for re-checking when late events arrive. Unlimited when SIM_RACES is set. */
-const HISTORY_LIMIT = 30;
+export const HISTORY_LIMIT = 30;
 
 export class Runner {
   private readonly cfg: Config;
   private readonly season: Season;
   private readonly deps: RunnerDeps;
-  private readonly known = new Knowledge();
+  /** What the app has accepted; only filled with SIM_VERIFY on. */
+  readonly known = new Knowledge();
+  /** Races checked again when late events arrive; only kept with SIM_VERIFY on. */
   private readonly history: Tracked[] = [];
   private readonly summary: RunSummary = { races: 0, checks: 0, mismatches: 0, rejected: 0 };
 
@@ -59,22 +61,13 @@ export class Runner {
   }
 
   async run(): Promise<RunSummary> {
-    const { log, now, sleep } = this.deps;
+    const { now, sleep } = this.deps;
     const { races, raceIntervalMs, timeScale } = this.cfg;
     this.logStart();
 
     for (let k = 0; races === 0 || k < races; k++) {
       const startedAt = now();
-      const plan = this.season.nextRace();
-      this.history.push({ truth: plan.truth, lastExpected: undefined });
-      await this.deliver(plan.sends, plan.windowStartMs, startedAt);
-      this.summary.races++;
-
-      const verdict = this.cfg.verify ? await this.check(this.history.at(-1) as Tracked) : 'verify off';
-      log(`${this.describeRace(plan, races)} | ${verdict}`);
-      if (this.cfg.verify) await this.recheckEarlier();
-      if (races === 0 && this.history.length > HISTORY_LIMIT) this.history.shift();
-
+      await this.playRace(startedAt);
       if (timeScale > 0 && (races === 0 || k + 1 < races)) {
         await sleep(Math.max(0, startedAt + raceIntervalMs - now()));
       }
@@ -82,6 +75,29 @@ export class Runner {
 
     if (races > 0) await this.closeSeason();
     return this.summary;
+  }
+
+  /** Plans one race, sends its events, checks it and re-checks earlier races. */
+  async playRace(startedAt: number = this.deps.now()): Promise<void> {
+    const { verify, races } = this.cfg;
+    const plan = this.season.nextRace();
+    if (verify) {
+      this.known.track(plan.truth);
+      this.history.push({ truth: plan.truth, lastExpected: undefined });
+    }
+    await this.deliver(plan.sends, plan.windowStartMs, startedAt);
+    this.summary.races++;
+
+    const verdict = verify ? await this.check(this.history.at(-1) as Tracked) : 'verify off';
+    this.deps.log(`${this.describeRace(plan, races)} | ${verdict}`);
+    if (!verify) return;
+    await this.recheckEarlier();
+    // An endless run keeps only the last HISTORY_LIMIT races, and forgets what the app accepted
+    // for older ones, so memory stays bounded.
+    if (races === 0 && this.history.length > HISTORY_LIMIT) {
+      const expired = this.history.shift() as Tracked;
+      this.known.forget(expired.truth.raceId);
+    }
   }
 
   /** SIM_RACES: deliver everything still outstanding and compare every race one last time. */
@@ -118,7 +134,7 @@ export class Runner {
       }
       const outcome = await client.post(send.event);
       if (outcome.ok) {
-        this.known.accept(send.meta);
+        if (this.cfg.verify) this.known.accept(send.meta);
         if (this.cfg.logEvents) log(`  POST ${describeEvent(send)} -> ${outcome.status}`);
       } else {
         // A 4xx means the simulator produced an event the app considers unusable: a bug here.

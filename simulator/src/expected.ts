@@ -20,7 +20,7 @@
 // guarantees that at the end of every window; see season.ts.
 
 import type { SendMeta } from './events.ts';
-import { segmentKey, timerKey } from './events.ts';
+import { timerKey } from './events.ts';
 import type { RaceTruth } from './season.ts';
 
 export interface ResultRow {
@@ -28,30 +28,115 @@ export interface ResultRow {
   speed_m_per_min: number;
 }
 
-/** What the app has accepted (2xx) so far. */
+/**
+ * What the app has accepted (2xx) so far, as far as the races the runner still checks need it.
+ *
+ * The runner calls `track` for each race before its events are sent and `forget` when it stops
+ * re-checking that race, so memory stays bounded in an endless run:
+ *
+ *   - accepted arrivals are kept per tracked race (an arrival of a forgotten race is ignored);
+ *   - power_on is not kept at all: the oracle never needs it, because the delivery plan keeps
+ *     what the app has of a timer a seq prefix (see the header of this file), so the app's
+ *     segments are always the season's segments;
+ *   - a checked segment is kept while a tracked race has an arrival in it or a later segment of
+ *     that timer, and the newest one always (future arrivals of a timer are never in an earlier
+ *     segment than anything it has already recorded). Lower segments are dropped on `forget`;
+ *   - ring links are kept for good. They are facts about birds, not about one race: a club can
+ *     enter a bird under an old ring at any later race (A-RING-2), and there is about one per
+ *     race, against tens of timer events.
+ */
 export class Knowledge {
-  readonly races = new Set<string>();
-  /** Timer events by (timer_id, seq). */
-  readonly timerEvents = new Set<string>();
-  /** Segments with at least one accepted clock_check. */
-  readonly checkedSegments = new Set<string>();
+  private readonly races = new Map<string, TrackedRace>();
+  /** timer -> segments with at least one accepted clock_check. */
+  private readonly checked = new Map<string, Set<number>>();
+  /** timer -> the highest segment seen in a tracked arrival or an accepted check. */
+  private readonly newestSegment = new Map<string, number>();
   readonly links: [string, string][] = [];
   private readonly linkKeys = new Set<string>();
 
+  /** Starts keeping what the app accepts for this race. */
+  track(race: Pick<RaceTruth, 'raceId' | 'arrivals'>): void {
+    const lowest = new Map<string, number>();
+    for (const a of race.arrivals) {
+      lowest.set(a.timerId, Math.min(lowest.get(a.timerId) ?? Infinity, a.segment));
+      this.newestSegment.set(a.timerId, Math.max(this.newestSegment.get(a.timerId) ?? 0, a.segment));
+    }
+    this.races.set(race.raceId, { accepted: false, arrivals: new Set(), lowestSegment: lowest });
+  }
+
+  /** Drops everything kept for this race, and checks no tracked race can need any more. */
+  forget(raceId: string): void {
+    this.races.delete(raceId);
+    for (const [timerId, segments] of this.checked) {
+      const floor = this.segmentFloor(timerId);
+      for (const s of segments) if (s < floor) segments.delete(s);
+    }
+  }
+
   accept(meta: SendMeta): void {
     if (meta.kind === 'race') {
-      this.races.add(meta.raceId);
+      const race = this.races.get(meta.raceId);
+      if (race) race.accepted = true;
     } else if (meta.kind === 'ring') {
       const key = `${meta.oldRing}>${meta.newRing}`;
       if (!this.linkKeys.has(key)) {
         this.linkKeys.add(key);
         this.links.push([meta.oldRing, meta.newRing]);
       }
-    } else {
-      this.timerEvents.add(timerKey(meta.timerId, meta.seq));
-      if (meta.type === 'clock_check') this.checkedSegments.add(segmentKey(meta.timerId, meta.segment));
+    } else if (meta.type === 'arrival') {
+      if (meta.raceId !== null) this.races.get(meta.raceId)?.arrivals.add(timerKey(meta.timerId, meta.seq));
+    } else if (meta.type === 'clock_check') {
+      this.newestSegment.set(meta.timerId, Math.max(this.newestSegment.get(meta.timerId) ?? 0, meta.segment));
+      if (meta.segment < this.segmentFloor(meta.timerId)) return;
+      let segments = this.checked.get(meta.timerId);
+      if (!segments) this.checked.set(meta.timerId, (segments = new Set()));
+      segments.add(meta.segment);
     }
   }
+
+  /** Whether the app has accepted the race event. */
+  hasRace(raceId: string): boolean {
+    return this.races.get(raceId)?.accepted ?? false;
+  }
+
+  /** Whether the app has accepted this arrival of a tracked race. */
+  hasArrival(raceId: string, timerId: string, seq: number): boolean {
+    return this.races.get(raceId)?.arrivals.has(timerKey(timerId, seq)) ?? false;
+  }
+
+  /** Whether the app has accepted a clock_check in this segment (A-CLK-3). */
+  isChecked(timerId: string, segment: number): boolean {
+    return this.checked.get(timerId)?.has(segment) ?? false;
+  }
+
+  /** Sizes of what is kept, for tests: everything but `links` is bounded by the tracked races. */
+  size(): { races: number; arrivals: number; checkedSegments: number; links: number } {
+    let arrivals = 0;
+    for (const r of this.races.values()) arrivals += r.arrivals.size;
+    let checkedSegments = 0;
+    for (const s of this.checked.values()) checkedSegments += s.size;
+    return { races: this.races.size, arrivals, checkedSegments, links: this.links.length };
+  }
+
+  /**
+   * The lowest segment of a timer anyone can still ask about: the lowest one with an arrival
+   * in a tracked race, or, if no tracked race has one, the newest segment of the timer (later
+   * races only record in it or after it).
+   */
+  private segmentFloor(timerId: string): number {
+    let floor = Infinity;
+    for (const r of this.races.values()) floor = Math.min(floor, r.lowestSegment.get(timerId) ?? Infinity);
+    return floor === Infinity ? (this.newestSegment.get(timerId) ?? 0) : floor;
+  }
+}
+
+interface TrackedRace {
+  /** The app accepted the race event. */
+  accepted: boolean;
+  /** Accepted arrivals of this race, by `timerKey`. */
+  arrivals: Set<string>;
+  /** timer -> the lowest segment of any of this race's arrivals at it. */
+  lowestSegment: Map<string, number>;
 }
 
 /** An arrival with the time the app can work out for it. */
@@ -60,13 +145,16 @@ export interface KnownArrival {
   timeMs: number;
 }
 
-/** Expected results for one race, or undefined if the app has not accepted its race event. */
+/**
+ * Expected results for one race, or undefined if the app has not accepted its race event (or
+ * the race is not tracked by `known`).
+ */
 export function expectedResults(race: RaceTruth, known: Knowledge): ResultRow[] | undefined {
-  if (!known.races.has(race.raceId)) return undefined;
+  if (!known.hasRace(race.raceId)) return undefined;
   const arrivals: KnownArrival[] = [];
   for (const a of race.arrivals) {
-    if (!known.timerEvents.has(timerKey(a.timerId, a.seq))) continue; // not accepted yet
-    const checked = known.checkedSegments.has(segmentKey(a.timerId, a.segment));
+    if (!known.hasArrival(race.raceId, a.timerId, a.seq)) continue; // not accepted yet
+    const checked = known.isChecked(a.timerId, a.segment);
     if (checked) arrivals.push({ ring: a.ring, timeMs: a.trueMs });
     else if (a.segment === 0) arrivals.push({ ring: a.ring, timeMs: a.clockMs }); // = true time unless cheating
     // else: pending, no time yet (A-CLK-6)

@@ -540,7 +540,15 @@ export class Season {
     return {
       t,
       event,
-      meta: { kind: 'timer', type: event.type, timerId: timer.id, seq: timer.seq, segment: timer.segment, recordedMs: t },
+      meta: {
+        kind: 'timer',
+        type: event.type,
+        timerId: timer.id,
+        seq: timer.seq,
+        raceId: event.type === 'arrival' ? event.race_id : null,
+        segment: timer.segment,
+        recordedMs: t,
+      },
     };
   }
 

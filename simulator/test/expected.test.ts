@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { segmentKey } from '../src/events.ts';
 import { Knowledge, diffResults, expectedResults, rankResults } from '../src/expected.ts';
 import type { RaceTruth, TruthArrival } from '../src/season.ts';
 
@@ -160,16 +159,26 @@ describe('expectedResults (what the app can know)', () => {
 
   function knowing(...keys: string[]): Knowledge {
     const k = new Knowledge();
+    k.track(race);
     k.accept({ kind: 'race', raceId: 'race1' });
     for (const key of keys) {
       const [timerId, seq] = key.split('#') as [string, string];
-      k.accept({ kind: 'timer', type: 'arrival', timerId, seq: Number(seq), segment: 0, recordedMs: 0 });
+      k.accept({ kind: 'timer', type: 'arrival', timerId, seq: Number(seq), raceId: 'race1', segment: 0, recordedMs: 0 });
     }
     return k;
   }
 
   it('is undefined until the race event is accepted', () => {
-    assert.equal(expectedResults(race, new Knowledge()), undefined);
+    const k = new Knowledge();
+    k.track(race);
+    assert.equal(expectedResults(race, k), undefined);
+  });
+
+  it('is undefined for a race that is not tracked (or no longer)', () => {
+    const k = knowing('t1#1');
+    k.forget('race1');
+    assert.equal(expectedResults(race, k), undefined);
+    assert.equal(k.hasArrival('race1', 't1', 1), false);
   });
 
   it('leaves out unaccepted and pending arrivals and reads an unchecked cheating clock as is', () => {
@@ -181,9 +190,9 @@ describe('expectedResults (what the app can know)', () => {
 
   it('uses true times once the segments are checked', () => {
     const k = knowing('t1#1', 't2#5', 't3#9', 't1#2');
-    k.accept({ kind: 'timer', type: 'clock_check', timerId: 't2', seq: 6, segment: 0, recordedMs: 0 });
-    k.accept({ kind: 'timer', type: 'clock_check', timerId: 't3', seq: 10, segment: 1, recordedMs: 0 });
-    assert.ok(k.checkedSegments.has(segmentKey('t3', 1)));
+    k.accept({ kind: 'timer', type: 'clock_check', timerId: 't2', seq: 6, raceId: null, segment: 0, recordedMs: 0 });
+    k.accept({ kind: 'timer', type: 'clock_check', timerId: 't3', seq: 10, raceId: null, segment: 1, recordedMs: 0 });
+    assert.ok(k.isChecked('t3', 1));
     assert.deepEqual(expectedResults(race, k), [
       { ring: 'late', speed_m_per_min: 2000 },
       { ring: 'reset', speed_m_per_min: 1500 },

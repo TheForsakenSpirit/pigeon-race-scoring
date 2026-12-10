@@ -51,6 +51,8 @@ export type SendMeta =
       type: TimerEvent['type'];
       timerId: string;
       seq: number;
+      /** The arrival's race_id; null for power_on and clock_check. */
+      raceId: string | null;
       segment: number;
       /** True time at which the timer recorded it. */
       recordedMs: number;
@@ -69,9 +71,4 @@ export interface Send {
 /** `${timerId}#${seq}`: the identity of a timer event (brief: (timer_id, seq) is unique). */
 export function timerKey(timerId: string, seq: number): string {
   return `${timerId}#${seq}`;
-}
-
-/** `${timerId}#s${segment}`: one clock segment of a timer (A-CLK-2). */
-export function segmentKey(timerId: string, segment: number): string {
-  return `${timerId}#s${segment}`;
 }

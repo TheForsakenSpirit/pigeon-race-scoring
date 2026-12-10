@@ -106,7 +106,10 @@ brief and [ASSUMPTIONS.md](../ASSUMPTIONS.md), not from the app's code, and star
 
 Late events (a check after the race, a backlog, a late `ring_replaced`, a cheating loft being
 caught) change earlier races. After every race the simulator recomputes earlier races and
-checks again each one whose expected result changed (`re-check ... after late events`). With
+checks again each one whose expected result changed (`re-check ... after late events`). An
+endless run (`SIM_RACES=0`) re-checks only the last 30 races and forgets what the app accepted
+for older ones, so its memory stays bounded; with `SIM_VERIFY=0` it keeps no oracle state at
+all. With
 `SIM_RACES=N`, the season is closed at the end: silent timers flush, the judge checks every
 clock that still needs it, owners send the late reports they did not forget, and every race is
 checked one last time. Exit code: 0 if everything matched, nothing was rejected and (with
