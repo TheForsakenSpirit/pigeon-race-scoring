@@ -158,8 +158,16 @@ export function loadConfig(env: Env = process.env): Config {
   const runId = str(env, 'SIM_RUN_ID') ?? newRunId();
   if (!/^[a-z0-9]{1,16}$/.test(runId)) throw new Error(`SIM_RUN_ID=${runId}: expected 1-16 of [a-z0-9]`);
 
-  const birdsMin = num(env, 'SIM_BIRDS_MIN', 3, { min: 1, max: 50, integer: true });
-  const birdsMax = num(env, 'SIM_BIRDS_MAX', 6, { min: birdsMin, max: 50, integer: true });
+  // Birds per loft (default 3-6). An unset bound follows the one that is set, so one variable
+  // alone always gives a valid range (SIM_BIRDS_MIN=10 means 10-10, SIM_BIRDS_MAX=2 means 2-2);
+  // an explicit pair with max < min is a config error.
+  const birdsOpts = { min: 1, max: 50, integer: true };
+  const explicitMax = str(env, 'SIM_BIRDS_MAX') === undefined ? undefined : num(env, 'SIM_BIRDS_MAX', 0, birdsOpts);
+  const birdsMin = num(env, 'SIM_BIRDS_MIN', Math.min(3, explicitMax ?? 3), birdsOpts);
+  const birdsMax = explicitMax ?? Math.max(6, birdsMin);
+  if (birdsMax < birdsMin) {
+    throw new Error(`SIM_BIRDS_MAX=${birdsMax} is below SIM_BIRDS_MIN=${birdsMin}`);
+  }
 
   return {
     baseUrl: (str(env, 'BASE_URL') ?? 'http://localhost:3000').replace(/\/+$/, ''),

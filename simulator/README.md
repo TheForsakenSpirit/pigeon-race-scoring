@@ -136,7 +136,7 @@ from the shell or `.env` (see `.env.example`); the rest can be set with `docker 
 | `SIM_TIME_SCALE` | `1500` | Simulated seconds per real second; `0` = no waiting at all |
 | `SIM_CHAOS` | `1` | Multiplier for the failure probabilities |
 | `SIM_LOFTS` | `5` | Lofts (one timer each) |
-| `SIM_BIRDS_MIN` / `SIM_BIRDS_MAX` | `3` / `6` | Birds per loft |
+| `SIM_BIRDS_MIN` / `SIM_BIRDS_MAX` | `3` / `6` | Birds per loft; setting one moves the other's default along (`SIM_BIRDS_MIN=10` alone: 10-10); max < min is a config error (exit 2) |
 | `SIM_ENTRY_RATE` | `0.8` | Share of birds entered per race |
 | `SIM_P_*` | see table above | Individual probabilities, override `SIM_CHAOS` |
 | `SIM_LOG_EVENTS` | `0` | Log every POST |
