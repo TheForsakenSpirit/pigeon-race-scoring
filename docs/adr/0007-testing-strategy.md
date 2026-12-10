@@ -17,7 +17,7 @@ Testing has three layers:
    HTTP tests that hold the expected behaviour as executable spec. Names cite assumption IDs,
    expected numbers are hand-computed literals, and every test uses unique ids, so the suite is
    safe to rerun against a persistent database.
-2. **Unit tests for the pure calculation and validation** (`app/test/`, 107 tests), including the
+2. **Unit tests for the pure calculation and validation** (`app/test/`, 140 tests), including the
    worked example from `docs/flow.excalidraw` (1272.73 m/min).
 3. **Randomized end-to-end check by the simulator.** The simulator plays seeded seasons with
    injected failures. It computes the expected results independently, from ground truth and
