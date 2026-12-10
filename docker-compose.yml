@@ -1,0 +1,63 @@
+# Pigeon race scoring service.
+#
+#   docker compose up --build      # start everything
+#   docker compose down            # stop; data stays in the `pgdata` volume
+#   docker compose down -v         # stop AND wipe the database
+#
+# Every variable below has a local default, so no .env file is needed.
+# See .env.example for what can be overridden.
+
+name: breeze
+
+services:
+  db:
+    image: postgres:17-alpine # multi-arch (amd64 + arm64)
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-breeze}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-breeze}
+      POSTGRES_DB: ${POSTGRES_DB:-breeze}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # $$ defers expansion to the container shell, so it uses the container's env.
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+    # Port intentionally not published: only the app talks to the DB, over the
+    # compose network. For ad-hoc access use `docker compose exec db psql -U breeze`.
+    # To reach it from the host, uncomment (loopback only):
+    # ports:
+    #   - "127.0.0.1:${DB_PORT:-5432}:5432"
+
+  app:
+    build:
+      context: ./app
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3000
+      DATABASE_URL: postgres://${POSTGRES_USER:-breeze}:${POSTGRES_PASSWORD:-breeze}@db:5432/${POSTGRES_DB:-breeze}
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # No curl in node:alpine; use Node's built-in fetch.
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    init: true # tini as PID 1: forwards SIGTERM, reaps zombies
+    restart: unless-stopped
+
+  # simulator: timer simulator (to be added). A separate service that POSTs
+  # race/arrival/power_on/clock_check/ring_replaced events to the app over HTTP
+  # (http://app:3000/events) while it runs. It will use
+  # `depends_on: app: condition: service_healthy`.
+
+volumes:
+  pgdata:
