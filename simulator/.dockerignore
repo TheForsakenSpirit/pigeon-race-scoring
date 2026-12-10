@@ -5,8 +5,6 @@ pnpm-debug.log*
 .gitignore
 .env
 .env.*
-tsconfig.json
-pnpm-lock.yaml
 Dockerfile
 .dockerignore
 *.md

@@ -2,7 +2,7 @@
 # Full verification with Docker only (no Node or pnpm on the host):
 #   1. build and start the stack (db -> migrate -> app -> simulator)
 #   2. app: typecheck, unit tests, e2e suite against the running app
-#   3. simulator unit tests
+#   3. simulator: typecheck, unit tests
 #   4. randomized end-to-end check: the simulator plays N races with failures injected
 #      and compares every result with its own ground truth (exit 0 = all MATCH)
 # The stack is left running; stop it with `docker compose down`.
@@ -28,7 +28,7 @@ docker compose up -d --build --wait
 step "2/4 app: typecheck, unit tests, e2e"
 docker compose run --rm --build app-tests
 
-step "3/4 simulator unit tests"
+step "3/4 simulator: typecheck, unit tests"
 docker compose run --rm --build simulator-tests
 
 step "4/4 randomized check: ${SIM_RACES} races, chaos x${SIM_CHAOS:-2}"

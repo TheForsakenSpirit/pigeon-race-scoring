@@ -116,7 +116,7 @@ services:
   # Tests, in Docker only (no Node needed on the host). Not started by `up` (profile).
   # `docker compose run` enables the profile for the named service:
   #   docker compose run --rm --build app-tests        # typecheck + unit + e2e vs the app
-  #   docker compose run --rm --build simulator-tests  # simulator unit tests
+  #   docker compose run --rm --build simulator-tests  # simulator typecheck + unit tests
   # Or everything at once: ./scripts/verify.sh
   app-tests:
     profiles: ["test"]

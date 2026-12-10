@@ -65,7 +65,7 @@ Everything runs in Docker:
 1. Builds and starts the stack.
 2. **App:** typecheck, 107 unit tests, and 60 black-box e2e tests over HTTP against the running
    app.
-3. **Simulator:** 31 unit tests.
+3. **Simulator:** typecheck and 31 unit tests.
 4. **Randomized check:** the simulator plays 10 races with doubled failure rates and exits
    non-zero on any mismatch, or if it compared no result at all. Verification is always on in
    this step, whatever `.env` says. Change it with `SIM_RACES` (a positive integer), `SIM_CHAOS`
