@@ -1,0 +1,246 @@
+// POST /events validation and response shapes (A-IN-1, A-IN-4). No database: the ingest
+// service is replaced by a recorder.
+
+import { describe, test } from 'node:test';
+import type { TestContext } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildApp } from '../src/app.ts';
+import type { IngestEvent } from '../src/events/ingest.ts';
+import type { Event } from '../src/events/schema.ts';
+
+const T = '2026-06-01T07:00:00Z';
+
+const valid: Record<Event['type'], Record<string, unknown>> = {
+  race: {
+    type: 'race',
+    race_id: 'R1',
+    release_at: '2026-06-01T06:00:00Z',
+    entries: [{ ring: 'UA-1', loft_id: 'L1' }],
+    distances_m: { L1: 60000 },
+  },
+  arrival: { type: 'arrival', timer_id: 'T1', seq: 1, race_id: 'R1', ring: 'UA-1', clock: T },
+  power_on: { type: 'power_on', timer_id: 'T1', seq: 2, clock: T },
+  clock_check: { type: 'clock_check', timer_id: 'T1', seq: 3, clock: T, true_time: T },
+  ring_replaced: { type: 'ring_replaced', old_ring: 'UA-1', new_ring: 'UA-2' },
+};
+
+function setup(t: TestContext, ingest?: IngestEvent) {
+  const received: Event[] = [];
+  const app = buildApp({
+    logger: false,
+    ingest:
+      ingest ??
+      (async (event) => {
+        received.push(event);
+        return 'stored';
+      }),
+  });
+  t.after(() => app.close());
+  const post = (payload: string | object, headers: Record<string, string> = { 'content-type': 'application/json' }) =>
+    app.inject({
+      method: 'POST',
+      url: '/events',
+      headers,
+      payload: typeof payload === 'string' ? payload : JSON.stringify(payload),
+    });
+  return { app, post, received };
+}
+
+function assertRejected(res: { statusCode: number; headers: Record<string, unknown>; json(): unknown }, error?: string) {
+  assert.equal(res.statusCode, 400);
+  assert.match(String(res.headers['content-type']), /^application\/json/);
+  const body = res.json() as Record<string, unknown>;
+  assert.deepEqual(Object.keys(body).sort(), ['details', 'error']);
+  assert.equal(typeof body.error, 'string');
+  assert.ok(Array.isArray(body.details));
+  if (error) assert.equal(body.error, error);
+  return body as { error: string; details: { path?: string; message?: string }[] };
+}
+
+const without = (o: Record<string, unknown>, key: string) => {
+  const { [key]: _omit, ...rest } = o;
+  return rest;
+};
+
+describe('POST /events: accepted', () => {
+  for (const [type, event] of Object.entries(valid)) {
+    test(`A-IN-1: valid ${type} -> 202 {"status":"accepted"}, passed to ingest unchanged`, async (t) => {
+      const { post, received } = setup(t);
+      const res = await post(event);
+      assert.equal(res.statusCode, 202);
+      assert.match(String(res.headers['content-type']), /^application\/json/);
+      assert.deepEqual(res.json(), { status: 'accepted' });
+      assert.deepEqual(received, [event]);
+    });
+  }
+
+  test('A-IN-1: duplicates and conflicts are also 202', async (t) => {
+    for (const outcome of ['duplicate', 'conflict'] as const) {
+      const { post } = setup(t, async () => outcome);
+      const res = await post(valid.arrival);
+      assert.equal(res.statusCode, 202);
+      assert.deepEqual(res.json(), { status: 'accepted' });
+    }
+  });
+
+  test('A-IN-4: extra fields are accepted and kept in the stored payload', async (t) => {
+    const { post, received } = setup(t);
+    const event = {
+      ...valid.race,
+      weather: 'sunny',
+      entries: [{ ring: 'UA-1', loft_id: 'L1', colour: 'blue' }],
+    };
+    assert.equal((await post(event)).statusCode, 202);
+    assert.deepEqual(received, [event]);
+  });
+
+  test('A-IN-4: a race with empty entries is valid', async (t) => {
+    const { post } = setup(t);
+    assert.equal((await post({ ...valid.race, entries: [] })).statusCode, 202);
+  });
+
+  test('timestamps: fractions, offsets and a missing designator (read as UTC) are accepted', async (t) => {
+    const { post } = setup(t);
+    for (const clock of [
+      '2026-06-01T07:00:00.5Z',
+      '2026-06-01T07:00:00.123456Z',
+      '2026-06-01T09:00:00+02:00',
+      '2026-06-01T07:00:00',
+      '2028-02-29T07:00:00Z',
+    ]) {
+      const res = await post({ ...valid.arrival, clock });
+      assert.equal(res.statusCode, 202, `${clock}: ${res.body}`);
+    }
+  });
+
+  test('a JSON body is parsed whatever the content type says', async (t) => {
+    const { post, received } = setup(t);
+    const raw = JSON.stringify(valid.power_on);
+    assert.equal((await post(raw, { 'content-type': 'text/plain' })).statusCode, 202);
+    assert.equal((await post(raw, { 'content-type': 'application/x-www-form-urlencoded' })).statusCode, 202);
+    assert.equal(received.length, 2);
+  });
+});
+
+describe('POST /events: rejected with 400 {"error", "details"}', () => {
+  test('invalid JSON', async (t) => {
+    const { post, received } = setup(t);
+    assertRejected(await post('{"type": "arrival", "timer_id": '), 'invalid_json');
+    assertRejected(await post('{"type": "arrival"', { 'content-type': 'text/plain' }), 'invalid_json');
+    assert.equal(received.length, 0);
+  });
+
+  test('empty body', async (t) => {
+    const { post } = setup(t);
+    assertRejected(await post(''), 'invalid_json');
+  });
+
+  for (const raw of ['[]', '"arrival"', '42', 'null', 'true']) {
+    test(`a body that is not an object: ${raw}`, async (t) => {
+      const { post } = setup(t);
+      assertRejected(await post(raw), 'invalid_event');
+    });
+  }
+
+  test('missing type', async (t) => {
+    const { post } = setup(t);
+    const body = assertRejected(await post(without(valid.arrival, 'type')), 'invalid_event');
+    assert.ok(body.details.length > 0);
+  });
+
+  test('unknown type and non-string type', async (t) => {
+    const { post } = setup(t);
+    assertRejected(await post({ ...valid.arrival, type: 'landing' }), 'invalid_event');
+    assertRejected(await post({ ...valid.arrival, type: 1 }), 'invalid_event');
+  });
+
+  for (const [type, event] of Object.entries(valid)) {
+    for (const field of Object.keys(event).filter((k) => k !== 'type')) {
+      test(`${type} without ${field}`, async (t) => {
+        const { post } = setup(t);
+        const body = assertRejected(await post(without(event, field)), 'invalid_event');
+        assert.ok(
+          body.details.some((d) => d.message?.includes(field)),
+          `details should name ${field}: ${JSON.stringify(body.details)}`,
+        );
+      });
+    }
+  }
+
+  const wrong: [string, Record<string, unknown>][] = [
+    ['seq as a string', { ...valid.arrival, seq: '1' }],
+    ['negative seq', { ...valid.arrival, seq: -1 }],
+    ['fractional seq', { ...valid.power_on, seq: 1.5 }],
+    ['unsafe-integer seq', { ...valid.power_on, seq: 2 ** 53 }],
+    ['timer_id as a number', { ...valid.arrival, timer_id: 7 }],
+    ['empty ring', { ...valid.arrival, ring: '' }],
+    ['null race_id', { ...valid.arrival, race_id: null }],
+    ['entries not an array', { ...valid.race, entries: { ring: 'UA-1', loft_id: 'L1' } }],
+    ['entry without loft_id', { ...valid.race, entries: [{ ring: 'UA-1' }] }],
+    ['entry that is not an object', { ...valid.race, entries: ['UA-1'] }],
+    ['distances_m not an object', { ...valid.race, distances_m: [60000] }],
+    ['distance as a string', { ...valid.race, distances_m: { L1: '60000' } }],
+    ['zero distance', { ...valid.race, distances_m: { L1: 0 } }],
+    ['negative distance', { ...valid.race, distances_m: { L1: -5 } }],
+    ['new_ring as a number', { ...valid.ring_replaced, new_ring: 2 }],
+  ];
+  for (const [name, event] of wrong) {
+    test(name, async (t) => {
+      const { post, received } = setup(t);
+      assertRejected(await post(event), 'invalid_event');
+      assert.equal(received.length, 0);
+    });
+  }
+
+  for (const clock of [
+    'yesterday at seven',
+    '2026-06-01',
+    '2026-02-30T07:00:00Z',
+    '2026-13-01T07:00:00Z',
+    '2026-06-01T24:00:00Z',
+    '2026-06-01T23:59:60Z',
+    '2026-06-01 07:00:00Z',
+    '2026-06-01T07:00Z',
+    '2026-06-01T07:00:00+25:00',
+    '1780297200000',
+  ]) {
+    test(`A-IN-4/A-IN-5: invalid timestamp ${JSON.stringify(clock)}`, async (t) => {
+      const { post } = setup(t);
+      const body = assertRejected(await post({ ...valid.arrival, clock }), 'invalid_event');
+      assert.equal(body.details[0]?.path, '/clock');
+    });
+  }
+
+  test('an invalid true_time and release_at are rejected too', async (t) => {
+    const { post } = setup(t);
+    assertRejected(await post({ ...valid.clock_check, true_time: 'noon' }), 'invalid_event');
+    assertRejected(await post({ ...valid.race, release_at: 'noon' }), 'invalid_event');
+  });
+});
+
+describe('POST /events: server-side failures', () => {
+  test('no database configured -> 503 in the error shape', async (t) => {
+    const app = buildApp({ logger: false });
+    t.after(() => app.close());
+    const res = await app.inject({ method: 'POST', url: '/events', payload: valid.arrival });
+    assert.equal(res.statusCode, 503);
+    assert.deepEqual(res.json(), { error: 'database_unavailable', details: [] });
+  });
+
+  test('a storage error -> 500 without internals', async (t) => {
+    const { post } = setup(t, async () => {
+      throw new Error('connection refused: secret-host');
+    });
+    const res = await post(valid.arrival);
+    assert.equal(res.statusCode, 500);
+    assert.deepEqual(res.json(), { error: 'internal_error', details: [] });
+  });
+
+  test('unknown route -> 404 in the error shape', async (t) => {
+    const app = buildApp({ logger: false });
+    t.after(() => app.close());
+    const res = await app.inject({ method: 'GET', url: '/nope' });
+    assert.equal(res.statusCode, 404);
+    assert.deepEqual(res.json(), { error: 'not_found', details: [] });
+  });
+});

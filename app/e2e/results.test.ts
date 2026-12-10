@@ -6,11 +6,11 @@ import assert from 'node:assert/strict';
 import { RELEASE, arrival, at, expectResults, getResults, race, send, uid } from './helpers.ts';
 
 describe('GET /races/{race_id}/results: basics', () => {
-  test('A-RES-1: an unknown race returns 404 {"error":"race_not_found"}', async () => {
+  test('A-RES-1: an unknown race returns 404 {"error":"race_not_found","details":[]}', async () => {
     const res = await getResults(`${uid()}-race`);
     assert.equal(res.status, 404, res.text);
     assert.match(res.contentType, /^application\/json/);
-    assert.deepEqual(res.body, { error: 'race_not_found' });
+    assert.deepEqual(res.body, { error: 'race_not_found', details: [] });
   });
 
   test('A-RES-1: a known race with no arrivals returns 200 []', async () => {
@@ -28,7 +28,7 @@ describe('GET /races/{race_id}/results: basics', () => {
 
     const before = await getResults(r);
     assert.equal(before.status, 404, before.text);
-    assert.deepEqual(before.body, { error: 'race_not_found' });
+    assert.deepEqual(before.body, { error: 'race_not_found', details: [] });
 
     await send(race(r, RELEASE, [{ ring: `${p}-A`, loft_id: `${p}-L1` }], { [`${p}-L1`]: 60000 }));
 

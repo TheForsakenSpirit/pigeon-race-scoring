@@ -1,8 +1,15 @@
 import { buildApp } from './app.ts';
 import { loadConfig } from './config.ts';
+import { createDatabase } from './db/client.ts';
 
 const config = loadConfig();
-const app = buildApp({ config });
+// The pool is lazy, so a database that is not up yet does not block startup or /healthz.
+const database = config.databaseUrl ? createDatabase(config.databaseUrl) : undefined;
+const app = buildApp({ config, db: database?.db });
+
+if (database) {
+  app.addHook('onClose', () => database.close());
+}
 
 let shuttingDown = false;
 
@@ -22,8 +29,8 @@ async function shutdown(signal: NodeJS.Signals): Promise<void> {
 process.once('SIGTERM', (signal) => void shutdown(signal));
 process.once('SIGINT', (signal) => void shutdown(signal));
 
-if (!config.databaseUrl) {
-  app.log.warn('DATABASE_URL is not set');
+if (!database) {
+  app.log.warn('DATABASE_URL is not set; POST /events will answer 503');
 }
 
 try {

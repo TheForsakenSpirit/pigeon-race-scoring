@@ -38,10 +38,14 @@ fill is recorded here. Each assumption has an ID so code, tests and commits can 
   - a distance that is not a positive number.
 
   `details` is always an array, possibly empty. A `race` with an empty `entries` list is
-  valid, and its results are `[]`. Extra fields are accepted and ignored, so that a valid event is never
-  rejected and retried forever.
+  valid, and its results are `[]`. Extra fields are accepted and ignored, so that a valid event
+  is never rejected and retried forever. IDs (`race_id`, `timer_id`, `ring`, `loft_id`) must be
+  non-empty strings. A `ring_replaced` with `old_ring == new_ring` is accepted and logged.
 - **A-IN-5. Time precision.** Timestamps are ISO 8601 UTC and may carry fractional seconds.
-  Internally they are kept with millisecond precision.
+  Internally they are kept with millisecond precision; digits beyond milliseconds are
+  truncated. Explicit offsets (`+03:00`) are accepted and converted to UTC. A time without a
+  zone is read as UTC, because the brief says all times are UTC. Date-only values, a space
+  instead of `T`, `24:00`, leap seconds and impossible dates (Feb 30) are rejected.
 - **A-IN-6. Events are stored raw and results are computed on read.** Events arrive in any
   order and hours late, so nothing is final at ingest time. A late `clock_check`,
   `ring_replaced` or `race` event changes the result on the next `GET` without reprocessing.
@@ -119,7 +123,8 @@ fill is recorded here. Each assumption has an ID so code, tests and commits can 
 
 ## Results: `GET /races/{race_id}/results`
 
-- **A-RES-1. A race with no `race` event returns `404 {"error": "race_not_found"}`.** This
+- **A-RES-1. A race with no `race` event returns
+  `404 {"error": "race_not_found", "details": []}`,** the same error shape as A-IN-4. This
   holds even if arrivals for it exist: without `release_at`, `entries` and `distances_m`
   nothing can be computed. A known race with no finishers returns `200 []`.
 - **A-RES-2. The response is a top-level JSON array** (`application/json`, not JSONL):

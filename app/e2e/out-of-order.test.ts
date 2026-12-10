@@ -95,7 +95,7 @@ describe('out-of-order and late delivery', () => {
     await send(ev(4), ev(2));
     const before = await getResults(r);
     assert.equal(before.status, 404, before.text);
-    assert.deepEqual(before.body, { error: 'race_not_found' });
+    assert.deepEqual(before.body, { error: 'race_not_found', details: [] });
 
     // The race arrives: only A (segment 0) is known.
     await send(ev(0));

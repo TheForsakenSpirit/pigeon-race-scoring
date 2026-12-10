@@ -12,13 +12,20 @@
     "dev": "node --watch src/server.ts",
     "test": "node --test \"test/**/*.test.ts\"",
     "test:e2e": "node --test \"e2e/**/*.test.ts\"",
-    "typecheck": "tsc"
+    "typecheck": "tsc",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "node src/db/migrate.ts",
+    "db:seed": "node src/db/seed.ts"
   },
   "dependencies": {
-    "fastify": "^5.12.8"
+    "drizzle-orm": "0.45.4",
+    "fastify": "^5.12.8",
+    "pg": "8.23.1"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
+    "@types/pg": "8.23.1",
+    "drizzle-kit": "0.31.11",
     "typescript": "^7.0.2"
   }
 }
