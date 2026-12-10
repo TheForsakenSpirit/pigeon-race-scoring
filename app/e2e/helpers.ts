@@ -6,7 +6,7 @@
 // and never assumes an empty database.
 
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 
 export const BASE_URL = (process.env.BASE_URL ?? 'http://localhost:3000').replace(/\/+$/, '');
 
@@ -48,8 +48,11 @@ export function postEvent(event: unknown): Promise<HttpResult> {
   return postRaw(JSON.stringify(event));
 }
 
+/** An ID as posted: a string or a number (A-IN-4a). */
+export type Id = string | number;
+
 /** GET /races/{race_id}/results */
-export function getResults(raceId: string): Promise<HttpResult> {
+export function getResults(raceId: Id): Promise<HttpResult> {
   return request('GET', `/races/${encodeURIComponent(raceId)}/results`);
 }
 
@@ -71,7 +74,7 @@ export interface ResultRow {
 }
 
 /** GET results and assert 200, application/json and the exact body (A-RES-2). */
-export async function expectResults(raceId: string, expected: ResultRow[]): Promise<void> {
+export async function expectResults(raceId: Id, expected: ResultRow[]): Promise<void> {
   const res = await getResults(raceId);
   assert.equal(res.status, 200, `GET results for ${raceId} -> ${res.status} ${res.text}`);
   assert.match(res.contentType, /^application\/json/);
@@ -81,6 +84,14 @@ export async function expectResults(raceId: string, expected: ResultRow[]): Prom
 /** Unique id prefix for one test: lowercase alphanumerics only, so string order is plain ASCII. */
 export function uid(): string {
   return `e2e${Date.now().toString(36)}${randomBytes(4).toString('hex')}`;
+}
+
+/**
+ * Unique numeric id for tests of numeric IDs (A-IN-4a): a random safe integer below 2^48,
+ * so a rerun against the same database never collides with an earlier run.
+ */
+export function numericUid(): number {
+  return randomInt(1, 2 ** 48 - 1);
 }
 
 // ---------------------------------------------------------------------------
@@ -103,12 +114,12 @@ export const RELEASE = at('06:00:00');
 // ---------------------------------------------------------------------------
 
 export interface Entry {
-  ring: string;
-  loft_id: string;
+  ring: Id;
+  loft_id: Id;
 }
 
 export function race(
-  race_id: string,
+  race_id: Id,
   release_at: string,
   entries: Entry[],
   distances_m: Record<string, number>,
@@ -116,18 +127,18 @@ export function race(
   return { type: 'race', race_id, release_at, entries, distances_m };
 }
 
-export function arrival(timer_id: string, seq: number, race_id: string, ring: string, clock: string) {
+export function arrival(timer_id: Id, seq: number, race_id: Id, ring: Id, clock: string) {
   return { type: 'arrival', timer_id, seq, race_id, ring, clock };
 }
 
-export function powerOn(timer_id: string, seq: number, clock: string) {
+export function powerOn(timer_id: Id, seq: number, clock: string) {
   return { type: 'power_on', timer_id, seq, clock };
 }
 
-export function clockCheck(timer_id: string, seq: number, clock: string, true_time: string) {
+export function clockCheck(timer_id: Id, seq: number, clock: string, true_time: string) {
   return { type: 'clock_check', timer_id, seq, clock, true_time };
 }
 
-export function ringReplaced(old_ring: string, new_ring: string) {
+export function ringReplaced(old_ring: Id, new_ring: Id) {
   return { type: 'ring_replaced', old_ring, new_ring };
 }

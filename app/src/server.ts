@@ -30,7 +30,7 @@ process.once('SIGTERM', (signal) => void shutdown(signal));
 process.once('SIGINT', (signal) => void shutdown(signal));
 
 if (!database) {
-  app.log.warn('DATABASE_URL is not set; POST /events will answer 503');
+  app.log.warn('DATABASE_URL is not set; POST /events and GET /races/:race_id/results will answer 503');
 }
 
 try {

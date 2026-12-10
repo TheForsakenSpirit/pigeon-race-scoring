@@ -8,6 +8,7 @@ import {
   at,
   clockCheck,
   expectResults,
+  numericUid,
   postEvent,
   postRaw,
   powerOn,
@@ -114,6 +115,18 @@ describe('POST /events: accepted events', () => {
     await expectResults(r, [{ ring: `${p}-A`, speed_m_per_min: 1000 }]);
   });
 
+  test('A-IN-4a: events with numeric IDs are accepted with 202', async () => {
+    const [r, ring, newRing, loft, timer] = [numericUid(), numericUid(), numericUid(), numericUid(), numericUid()];
+    const events = [
+      race(r, RELEASE, [{ ring, loft_id: loft }], { [loft]: 60000 }),
+      arrival(timer, 1, r, ring, at('07:00:00')),
+      powerOn(timer, 2, at('00:00:00')),
+      clockCheck(timer, 3, at('01:00:00'), at('07:30:00')),
+      ringReplaced(ring, newRing),
+    ];
+    for (const event of events) assertAccepted(await postEvent(event));
+  });
+
   test('A-IN-5: timestamps with fractional seconds are accepted and kept to the millisecond', async () => {
     const p = uid();
     const r = `${p}-race`;
@@ -191,6 +204,13 @@ describe('POST /events: rejected events', () => {
     // rejected" + A-IN-5: it is rejected.
     const p = uid();
     assertRejected(await postEvent(arrival(`${p}-T`, 1, `${p}-race`, `${p}-A`, 'yesterday at seven')));
+  });
+
+  test('A-IN-4a: an empty-string ID is rejected with 400', async () => {
+    const p = uid();
+    assertRejected(await postEvent(arrival(`${p}-T`, 1, `${p}-race`, '', at('07:00:00'))));
+    assertRejected(await postEvent(race('', RELEASE, [{ ring: `${p}-A`, loft_id: `${p}-L1` }], { [`${p}-L1`]: 60000 })));
+    assertRejected(await postEvent(ringReplaced(`${p}-A`, '')));
   });
 
   test('A-IN-4: a rejected event has no effect on results', async () => {

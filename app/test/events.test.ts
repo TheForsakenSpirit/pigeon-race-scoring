@@ -5,6 +5,7 @@ import { describe, test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildApp } from '../src/app.ts';
+import { normalizeEvent } from '../src/events/ingest.ts';
 import type { IngestEvent } from '../src/events/ingest.ts';
 import type { Event } from '../src/events/schema.ts';
 
@@ -113,6 +114,23 @@ describe('POST /events: accepted', () => {
     }
   });
 
+  test('A-IN-4a: every ID may be a number', async (t) => {
+    const { post, received } = setup(t);
+    const numeric = [
+      { ...valid.race, race_id: 7, entries: [{ ring: 1001, loft_id: 3 }], distances_m: { 3: 60000 } },
+      { ...valid.arrival, timer_id: 5, race_id: 7, ring: 1001 },
+      { ...valid.power_on, timer_id: 5 },
+      { ...valid.clock_check, timer_id: 5 },
+      { ...valid.ring_replaced, old_ring: 1001, new_ring: 1002.5 },
+    ];
+    for (const event of numeric) {
+      const res = await post(event);
+      assert.equal(res.statusCode, 202, `${JSON.stringify(event)}: ${res.body}`);
+    }
+    // The route passes the event on as posted; the ingest service normalizes it.
+    assert.deepEqual(received, numeric);
+  });
+
   test('a JSON body is parsed whatever the content type says', async (t) => {
     const { post, received } = setup(t);
     const raw = JSON.stringify(valid.power_on);
@@ -172,8 +190,11 @@ describe('POST /events: rejected with 400 {"error", "details"}', () => {
     ['negative seq', { ...valid.arrival, seq: -1 }],
     ['fractional seq', { ...valid.power_on, seq: 1.5 }],
     ['unsafe-integer seq', { ...valid.power_on, seq: 2 ** 53 }],
-    ['timer_id as a number', { ...valid.arrival, timer_id: 7 }],
     ['empty ring', { ...valid.arrival, ring: '' }],
+    ['empty loft_id in an entry', { ...valid.race, entries: [{ ring: 'UA-1', loft_id: '' }] }],
+    ['empty old_ring', { ...valid.ring_replaced, old_ring: '' }],
+    ['ring as a boolean', { ...valid.arrival, ring: true }],
+    ['timer_id as an object', { ...valid.power_on, timer_id: { id: 7 } }],
     ['null race_id', { ...valid.arrival, race_id: null }],
     ['entries not an array', { ...valid.race, entries: { ring: 'UA-1', loft_id: 'L1' } }],
     ['entry without loft_id', { ...valid.race, entries: [{ ring: 'UA-1' }] }],
@@ -182,7 +203,6 @@ describe('POST /events: rejected with 400 {"error", "details"}', () => {
     ['distance as a string', { ...valid.race, distances_m: { L1: '60000' } }],
     ['zero distance', { ...valid.race, distances_m: { L1: 0 } }],
     ['negative distance', { ...valid.race, distances_m: { L1: -5 } }],
-    ['new_ring as a number', { ...valid.ring_replaced, new_ring: 2 }],
   ];
   for (const [name, event] of wrong) {
     test(name, async (t) => {
@@ -242,5 +262,65 @@ describe('POST /events: server-side failures', () => {
     const res = await app.inject({ method: 'GET', url: '/nope' });
     assert.equal(res.statusCode, 404);
     assert.deepEqual(res.json(), { error: 'not_found', details: [] });
+  });
+});
+
+describe('normalizeEvent (A-IN-4a)', () => {
+  test('numeric IDs become their string form; other fields are untouched', () => {
+    assert.deepEqual(
+      normalizeEvent({
+        type: 'race',
+        race_id: 7,
+        release_at: T,
+        entries: [{ ring: 1001, loft_id: 3 }, { ring: 'UA-2', loft_id: 'L1' }],
+        distances_m: { 3: 60000, L1: 1 },
+      }),
+      {
+        type: 'race',
+        race_id: '7',
+        release_at: T,
+        entries: [{ ring: '1001', loft_id: '3' }, { ring: 'UA-2', loft_id: 'L1' }],
+        distances_m: { 3: 60000, L1: 1 },
+      },
+    );
+    assert.deepEqual(normalizeEvent({ type: 'arrival', timer_id: 5, seq: 9, race_id: 7, ring: 1001, clock: T }), {
+      type: 'arrival',
+      timer_id: '5',
+      seq: 9,
+      race_id: '7',
+      ring: '1001',
+      clock: T,
+    });
+    assert.deepEqual(normalizeEvent({ type: 'power_on', timer_id: 5, seq: 1, clock: T }), {
+      type: 'power_on',
+      timer_id: '5',
+      seq: 1,
+      clock: T,
+    });
+    assert.deepEqual(normalizeEvent({ type: 'clock_check', timer_id: 0, seq: 1, clock: T, true_time: T }), {
+      type: 'clock_check',
+      timer_id: '0',
+      seq: 1,
+      clock: T,
+      true_time: T,
+    });
+    assert.deepEqual(normalizeEvent({ type: 'ring_replaced', old_ring: 1001, new_ring: 1002.5 }), {
+      type: 'ring_replaced',
+      old_ring: '1001',
+      new_ring: '1002.5',
+    });
+  });
+
+  test('7 and "7" normalize to the same ID; strings are kept as is', () => {
+    const a = normalizeEvent({ type: 'power_on', timer_id: 7, seq: 1, clock: T });
+    const b = normalizeEvent({ type: 'power_on', timer_id: '7', seq: 1, clock: T });
+    assert.deepEqual(a, b);
+    // A string is never trimmed or reparsed: " 07 " is not 7.
+    assert.deepEqual(normalizeEvent({ type: 'power_on', timer_id: ' 07 ', seq: 1, clock: T }), {
+      type: 'power_on',
+      timer_id: ' 07 ',
+      seq: 1,
+      clock: T,
+    });
   });
 });

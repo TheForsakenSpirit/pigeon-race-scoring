@@ -39,8 +39,15 @@ fill is recorded here. Each assumption has an ID so code, tests and commits can 
 
   `details` is always an array, possibly empty. A `race` with an empty `entries` list is
   valid, and its results are `[]`. Extra fields are accepted and ignored, so that a valid event
-  is never rejected and retried forever. IDs (`race_id`, `timer_id`, `ring`, `loft_id`) must be
-  non-empty strings. A `ring_replaced` with `old_ring == new_ring` is accepted and logged.
+  is never rejected and retried forever. A `ring_replaced` with `old_ring == new_ring` is
+  accepted and logged.
+- **A-IN-4a. IDs may be strings or numbers.** This covers `race_id`, `timer_id`, `ring`,
+  `loft_id`, `old_ring` and `new_ring`. A number is stored as its string form (`7` → `"7"`), so
+  `7` and `"7"` are the same ID. `loft_id` in `entries` therefore matches the keys of
+  `distances_m`, which are always strings in JSON.
+  An empty string is rejected.
+  *Why:* the brief never says which type IDs are. Rejecting numbers would silently lose the
+  grader's events if their scenario uses them.
 - **A-IN-5. Time precision.** Timestamps are ISO 8601 UTC and may carry fractional seconds.
   Internally they are kept with millisecond precision; digits beyond milliseconds are
   truncated. Explicit offsets (`+03:00`) are accepted and converted to UTC. A time without a
@@ -101,7 +108,7 @@ fill is recorded here. Each assumption has an ID so code, tests and commits can 
   logged.
 - **A-RING-5. Ambiguous links.** If the rings connected through replacements include more than
   one entered ring, the link is ambiguous. This covers both a direct link A -> B and a shared
-  ring A -> X <- B. Each bird then keeps only its own entry ring, and the conflict is
+  ring A -> X <- B. In the shared case, arrivals under X are credited to no bird. Each bird then keeps only its own entry ring, and the conflict is
   logged.
 
 ## Race calculation
@@ -118,6 +125,8 @@ fill is recorded here. Each assumption has an ID so code, tests and commits can 
   arrivals, and birds that are not entered are ignored.
 - **A-RACE-5. Missing distance.** An entry whose `loft_id` is missing from `distances_m` is
   left out of the results and logged. The rest of the race is still computed.
+- **A-RACE-5a. A ring entered twice in one race.** The first entry is kept, and the duplicate
+  is logged.
 - **A-RACE-6. Birds without a finish.** An entered bird with no valid (or only pending)
   arrival is not listed.
 

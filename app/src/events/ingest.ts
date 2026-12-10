@@ -8,7 +8,7 @@ import { and, eq } from 'drizzle-orm';
 import type { Db } from '../db/client.ts';
 import { races, ringLinks, timerEvents } from '../db/schema.ts';
 import type { RaceEntry } from '../db/schema.ts';
-import type { Event, RaceEvent, RingReplacedEvent, TimerEvent } from './schema.ts';
+import type { Event, Id, NormalizedEvent, RaceEvent, RingReplacedEvent, TimerEvent } from './schema.ts';
 import { toDate } from './timestamp.ts';
 
 /** What happened to an event. All three are answered with 202 (A-IN-1). */
@@ -26,16 +26,51 @@ export function createIngest(db: Db): IngestEvent {
   return (event, log) => ingestEvent(db, event, log);
 }
 
-export async function ingestEvent(db: Db, event: Event, log: IngestLogger): Promise<IngestOutcome> {
+export async function ingestEvent(db: Db, posted: Event, log: IngestLogger): Promise<IngestOutcome> {
+  // Rows get the normalized IDs; `payload` keeps the event exactly as posted.
+  const event = normalizeEvent(posted);
   switch (event.type) {
     case 'race':
-      return ingestRace(db, event, log);
+      return ingestRace(db, event, posted, log);
     case 'arrival':
     case 'power_on':
     case 'clock_check':
-      return ingestTimerEvent(db, event, log);
+      return ingestTimerEvent(db, event, posted, log);
     case 'ring_replaced':
-      return ingestRingReplaced(db, event, log);
+      return ingestRingReplaced(db, event, posted, log);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// ID normalization (A-IN-4a)
+// ---------------------------------------------------------------------------
+
+/** A-IN-4a: a numeric ID is stored as its string form (`7` -> `"7"`), so `7` and `"7"` match. */
+export function normalizeId(id: Id): string {
+  return typeof id === 'number' ? String(id) : id;
+}
+
+/** Returns the event with every ID (`race_id`, `timer_id`, `ring`, `loft_id`, `old_ring`, `new_ring`) as a string. */
+export function normalizeEvent(event: Event): NormalizedEvent {
+  switch (event.type) {
+    case 'race':
+      return {
+        ...event,
+        race_id: normalizeId(event.race_id),
+        entries: event.entries.map((e) => ({ ...e, ring: normalizeId(e.ring), loft_id: normalizeId(e.loft_id) })),
+      };
+    case 'arrival':
+      return {
+        ...event,
+        timer_id: normalizeId(event.timer_id),
+        race_id: normalizeId(event.race_id),
+        ring: normalizeId(event.ring),
+      };
+    case 'power_on':
+    case 'clock_check':
+      return { ...event, timer_id: normalizeId(event.timer_id) };
+    case 'ring_replaced':
+      return { ...event, old_ring: normalizeId(event.old_ring), new_ring: normalizeId(event.new_ring) };
   }
 }
 
@@ -51,7 +86,7 @@ interface TimerEventRow {
   trueTime: Date | null;
 }
 
-function timerEventRow(event: TimerEvent): TimerEventRow {
+function timerEventRow(event: TimerEvent<string>): TimerEventRow {
   return {
     type: event.type,
     raceId: event.type === 'arrival' ? event.race_id : null,
@@ -61,11 +96,16 @@ function timerEventRow(event: TimerEvent): TimerEventRow {
   };
 }
 
-async function ingestTimerEvent(db: Db, event: TimerEvent, log: IngestLogger): Promise<IngestOutcome> {
+async function ingestTimerEvent(
+  db: Db,
+  event: TimerEvent<string>,
+  posted: Event,
+  log: IngestLogger,
+): Promise<IngestOutcome> {
   const row = timerEventRow(event);
   const inserted = await db
     .insert(timerEvents)
-    .values({ timerId: event.timer_id, seq: event.seq, ...row, payload: event })
+    .values({ timerId: event.timer_id, seq: event.seq, ...row, payload: posted })
     .onConflictDoNothing()
     .returning({ seq: timerEvents.seq });
   if (inserted.length > 0) return 'stored';
@@ -111,7 +151,7 @@ interface RaceRow {
   distancesM: Record<string, number>;
 }
 
-function raceRow(event: RaceEvent): RaceRow {
+function raceRow(event: RaceEvent<string>): RaceRow {
   return {
     releaseAt: toDate(event.release_at),
     // Keep only the protocol fields of each entry; the full event is in `payload`.
@@ -120,11 +160,11 @@ function raceRow(event: RaceEvent): RaceRow {
   };
 }
 
-async function ingestRace(db: Db, event: RaceEvent, log: IngestLogger): Promise<IngestOutcome> {
+async function ingestRace(db: Db, event: RaceEvent<string>, posted: Event, log: IngestLogger): Promise<IngestOutcome> {
   const row = raceRow(event);
   const inserted = await db
     .insert(races)
-    .values({ raceId: event.race_id, ...row, payload: event })
+    .values({ raceId: event.race_id, ...row, payload: posted })
     .onConflictDoNothing()
     .returning({ raceId: races.raceId });
   if (inserted.length > 0) return 'stored';
@@ -165,14 +205,19 @@ function canonicalDistances(distances: Record<string, number>): string {
 // Ring replacements
 // ---------------------------------------------------------------------------
 
-async function ingestRingReplaced(db: Db, event: RingReplacedEvent, log: IngestLogger): Promise<IngestOutcome> {
+async function ingestRingReplaced(
+  db: Db,
+  event: RingReplacedEvent<string>,
+  posted: Event,
+  log: IngestLogger,
+): Promise<IngestOutcome> {
   if (event.old_ring === event.new_ring) {
     log.warn({ ring: event.old_ring }, 'ring_replaced with old_ring equal to new_ring; it links nothing');
   }
   // A-IN-2: (old_ring, new_ring) is the identity; the pair carries no other data to conflict on.
   const inserted = await db
     .insert(ringLinks)
-    .values({ oldRing: event.old_ring, newRing: event.new_ring, payload: event })
+    .values({ oldRing: event.old_ring, newRing: event.new_ring, payload: posted })
     .onConflictDoNothing()
     .returning({ oldRing: ringLinks.oldRing });
   return inserted.length > 0 ? 'stored' : 'duplicate';

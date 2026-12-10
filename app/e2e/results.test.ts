@@ -3,7 +3,20 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { RELEASE, arrival, at, expectResults, getResults, race, send, uid } from './helpers.ts';
+import {
+  RELEASE,
+  arrival,
+  at,
+  clockCheck,
+  expectResults,
+  getResults,
+  numericUid,
+  powerOn,
+  race,
+  ringReplaced,
+  send,
+  uid,
+} from './helpers.ts';
 
 describe('GET /races/{race_id}/results: basics', () => {
   test('A-RES-1: an unknown race returns 404 {"error":"race_not_found","details":[]}', async () => {
@@ -219,5 +232,39 @@ describe('GET /races/{race_id}/results: which arrivals count', () => {
       { ring: `${p}-B`, speed_m_per_min: 1200 }, // 105000 m / 87.5 min
       { ring: `${p}-A`, speed_m_per_min: 1000 }, // 60000 m / 60 min
     ]);
+  });
+});
+
+describe('GET /races/{race_id}/results: numeric IDs (A-IN-4a)', () => {
+  test('a race posted with numeric ids is served at /races/{number}/results, ring as a string', async () => {
+    const [r, ring, loft, timer] = [numericUid(), numericUid(), numericUid(), numericUid()];
+    await send(
+      race(r, RELEASE, [{ ring, loft_id: loft }], { [loft]: 60000 }),
+      arrival(timer, 1, r, ring, at('07:00:00')),
+    );
+
+    const res = await getResults(r); // GET /races/<digits>/results
+    assert.equal(res.status, 200, res.text);
+    // 60000 m / 60 min = 1000; the ring comes back as the string form of the number
+    assert.deepEqual(res.body, [{ ring: String(ring), speed_m_per_min: 1000 }]);
+    assert.match(res.text, new RegExp(`"ring"\\s*:\\s*"${ring}"`));
+  });
+
+  test('7 and "7" are the same id: mixed forms across events still join up', async () => {
+    const [r, ringA, ringB, loft, timer] = [numericUid(), numericUid(), numericUid(), numericUid(), numericUid()];
+    await send(
+      // race_id and loft_id as strings, entry ring as a number
+      race(String(r), RELEASE, [{ ring: ringA, loft_id: String(loft) }], { [loft]: 60000 }),
+      // link posted with the old ring as a string, the new one as a number
+      ringReplaced(String(ringA), ringB),
+      // one timer, referred to as a number and as a string
+      powerOn(timer, 1, at('00:00:00')),
+      arrival(String(timer), 2, r, String(ringB), at('01:00:00')),
+      clockCheck(timer, 3, at('02:00:00'), at('08:00:00')), // offset +6:00
+    );
+
+    // 01:00 + 6:00 = 07:00 -> 60000 m / 60 min = 1000, listed under the entry ring (A-RING-3)
+    await expectResults(r, [{ ring: String(ringA), speed_m_per_min: 1000 }]);
+    await expectResults(String(r), [{ ring: String(ringA), speed_m_per_min: 1000 }]);
   });
 });

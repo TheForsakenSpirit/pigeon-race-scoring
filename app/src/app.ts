@@ -7,6 +7,9 @@ import { createIngest } from './events/ingest.ts';
 import type { IngestEvent } from './events/ingest.ts';
 import { eventRoutes } from './events/routes.ts';
 import { TIMESTAMP_FORMAT, timestampFormat } from './events/schema.ts';
+import { createRaceRepository } from './results/repository.ts';
+import type { LoadRaceInput } from './results/repository.ts';
+import { resultRoutes } from './results/routes.ts';
 
 export interface BuildAppOptions {
   config?: Partial<Config>;
@@ -18,6 +21,8 @@ export interface BuildAppOptions {
   db?: Db;
   /** Overrides the ingest service built from `db`. For tests. */
   ingest?: IngestEvent;
+  /** Overrides the race loader built from `db`. For tests. */
+  loadRace?: LoadRaceInput;
 }
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
@@ -32,6 +37,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         useDefaults: false,
         // Validate the event union on `type` only against the matching branch.
         discriminator: true,
+        // IDs are `type: ['string', 'number']` (A-IN-4a).
+        allowUnionTypes: true,
         formats: { [TIMESTAMP_FORMAT]: timestampFormat },
       },
     },
@@ -43,6 +50,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
 
   const ingest = options.ingest ?? (options.db ? createIngest(options.db) : undefined);
   app.register(eventRoutes, { ingest });
+
+  const loadRace = options.loadRace ?? (options.db ? createRaceRepository(options.db) : undefined);
+  app.register(resultRoutes, { loadRace });
 
   return app;
 }

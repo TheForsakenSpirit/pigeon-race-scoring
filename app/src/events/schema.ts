@@ -6,46 +6,55 @@
 
 import { isTimestamp } from './timestamp.ts';
 
-export interface RaceEvent {
+/**
+ * An ID as posted: a non-empty string or a number (A-IN-4a). The ingest service turns numbers
+ * into their string form, so `7` and `"7"` are the same ID; everything after ingest sees `string`.
+ */
+export type Id = string | number;
+
+export interface RaceEvent<I extends Id = Id> {
   type: 'race';
-  race_id: string;
+  race_id: I;
   release_at: string;
-  entries: { ring: string; loft_id: string }[];
+  entries: { ring: I; loft_id: I }[];
   distances_m: Record<string, number>;
 }
 
-export interface ArrivalEvent {
+export interface ArrivalEvent<I extends Id = Id> {
   type: 'arrival';
-  timer_id: string;
+  timer_id: I;
   seq: number;
-  race_id: string;
-  ring: string;
+  race_id: I;
+  ring: I;
   clock: string;
 }
 
-export interface PowerOnEvent {
+export interface PowerOnEvent<I extends Id = Id> {
   type: 'power_on';
-  timer_id: string;
+  timer_id: I;
   seq: number;
   clock: string;
 }
 
-export interface ClockCheckEvent {
+export interface ClockCheckEvent<I extends Id = Id> {
   type: 'clock_check';
-  timer_id: string;
+  timer_id: I;
   seq: number;
   clock: string;
   true_time: string;
 }
 
-export interface RingReplacedEvent {
+export interface RingReplacedEvent<I extends Id = Id> {
   type: 'ring_replaced';
-  old_ring: string;
-  new_ring: string;
+  old_ring: I;
+  new_ring: I;
 }
 
-export type TimerEvent = ArrivalEvent | PowerOnEvent | ClockCheckEvent;
-export type Event = RaceEvent | TimerEvent | RingReplacedEvent;
+export type TimerEvent<I extends Id = Id> = ArrivalEvent<I> | PowerOnEvent<I> | ClockCheckEvent<I>;
+/** An event as posted (IDs may be numbers). */
+export type Event<I extends Id = Id> = RaceEvent<I> | TimerEvent<I> | RingReplacedEvent<I>;
+/** An event after ingest normalization: every ID is a string (A-IN-4a). */
+export type NormalizedEvent = Event<string>;
 export type EventType = Event['type'];
 
 export const EVENT_TYPES: readonly EventType[] = ['race', 'arrival', 'power_on', 'clock_check', 'ring_replaced'];
@@ -56,7 +65,9 @@ export const TIMESTAMP_FORMAT = 'iso-timestamp';
 /** Ajv format definition; registered on the app's Ajv instance in app.ts. */
 export const timestampFormat = { type: 'string', validate: isTimestamp } as const;
 
-const id = { type: 'string', minLength: 1 } as const;
+// A-IN-4a: an ID is a non-empty string or a number (minLength applies to strings only).
+// The union type needs Ajv's `allowUnionTypes` (set in app.ts).
+const id = { type: ['string', 'number'], minLength: 1 } as const;
 const timestamp = { type: 'string', format: TIMESTAMP_FORMAT } as const;
 // A-IN-4: seq is a non-negative integer. Capped so it survives a round trip through a JS number.
 const seq = { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER } as const;
