@@ -266,6 +266,41 @@ describe('POST /events: rejected events', () => {
     await expectResults(r, [{ ring: `${p}-A`, speed_m_per_min: 1000 }]);
   });
 
+  test('A-IN-4: an unpaired UTF-16 surrogate anywhere is rejected with 400; a surrogate pair works', async () => {
+    const p = uid();
+    const r = `${p}-race`;
+    const emoji = `${p}-\u{1F600}`;
+    await send(
+      race(r, RELEASE, [{ ring: `${p}-A`, loft_id: `${p}-L1` }, { ring: emoji, loft_id: `${p}-L1` }], {
+        [`${p}-L1`]: 60000,
+      }),
+    );
+    // Raw JSON text with the literal escape, as a sender would put it on the wire. Postgres
+    // cannot store it in the audited jsonb payload: without the check this was a 500 forever.
+    const raw = (seq: number, ring: string, extra = '') =>
+      `{"type":"arrival","timer_id":"${p}-T","seq":${seq},"race_id":"${r}","ring":"${ring}","clock":"${at('07:00:00')}"${extra}}`;
+    const inRing = await postRaw(raw(1, `${p}-A\\ud800`));
+    assertRejected(inRing);
+    assert.deepEqual((inRing.body as { details: unknown[] }).details, [
+      { path: '/ring', message: 'a string must not contain an unpaired UTF-16 surrogate' },
+    ]);
+    assertRejected(await postRaw(raw(1, `${p}-A`, ',"note":"\\ud800"')));
+    assertRejected(await postRaw(raw(1, `${p}-A\\udc01`)));
+    await expectResults(r, []);
+
+    // A well-formed pair (sent as the escape pair) is an ordinary character, stored and served.
+    const ok = await postRaw(raw(2, `${p}-\\ud83d\\ude00`));
+    assert.equal(ok.status, 202, ok.text);
+    await expectResults(r, [{ ring: emoji, speed_m_per_min: 1000 }]);
+
+    // Nothing was stored for seq 1, so the clean event is the first one.
+    await send(arrival(`${p}-T`, 1, r, `${p}-A`, at('07:00:00')));
+    await expectResults(r, [
+      { ring: `${p}-A`, speed_m_per_min: 1000 },
+      { ring: emoji, speed_m_per_min: 1000 },
+    ]);
+  });
+
   test('A-IN-4: a rejected event has no effect on results', async () => {
     const p = uid();
     const r = `${p}-race`;

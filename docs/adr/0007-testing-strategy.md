@@ -13,11 +13,11 @@ more than feature count.
 
 Testing has three layers:
 
-1. **e2e suite, written before the implementation** (`app/e2e/`, 60 tests). These are black-box
+1. **e2e suite, written before the implementation** (`app/e2e/`, 72 tests). These are black-box
    HTTP tests that hold the expected behaviour as executable spec. Names cite assumption IDs,
    expected numbers are hand-computed literals, and every test uses unique ids, so the suite is
    safe to rerun against a persistent database.
-2. **Unit tests for the pure calculation and validation** (`app/test/`, 140 tests), including the
+2. **Unit tests for the pure calculation and validation** (`app/test/`, 147 tests), including the
    worked example from `docs/flow.excalidraw` (1272.73 m/min).
 3. **Randomized end-to-end check by the simulator.** The simulator plays seeded seasons with
    injected failures. It computes the expected results independently, from ground truth and

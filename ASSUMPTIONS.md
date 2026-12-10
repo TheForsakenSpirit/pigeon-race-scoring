@@ -41,9 +41,14 @@ fill is recorded here. Each assumption has an ID so code, tests and commits can 
   - a distance that is not a positive number;
   - an ID string longer than 256 code points (A-IN-4a);
   - a string anywhere in the body, object keys and ignored extra fields included, that contains
-    U+0000 (NUL, sent as the JSON escape `\u0000`). *Why:* JSON allows it, but Postgres cannot
-    store it in `text` or `jsonb`, and the raw body is stored for audit (A-IN-6). Accepting it
-    would mean a 500 on every retry, so the sender would retry forever.
+    U+0000 (NUL, sent as the JSON escape `\u0000`) or an unpaired UTF-16 surrogate (a lone
+    `\ud800`-`\udfff` escape, or a reversed pair). The error's `details[0].path` is the JSON
+    Pointer of the first such value or key. *Why:* JSON allows both, but Postgres cannot store
+    them in `jsonb` (nor NUL in `text`), and the raw body is stored for audit (A-IN-6).
+    Accepting them would mean a 500 on every retry, so the sender would retry forever. Even
+    without `jsonb`, node-postgres sends a lone surrogate as U+FFFD, so rings `"\ud800"` and
+    `"\udc01"` would silently become one ID. A well-formed surrogate pair (an emoji such as
+    `\ud83d\ude00`) is an ordinary character and is accepted.
 
   `details` is always an array, possibly empty. A `race` with an empty `entries` list is
   valid, and its results are `[]`. Extra fields are accepted and ignored, so that a valid event

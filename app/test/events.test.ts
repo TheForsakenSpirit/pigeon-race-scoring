@@ -6,7 +6,7 @@ import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildApp } from '../src/app.ts';
 import { normalizeEvent } from '../src/events/ingest.ts';
-import { findNul } from '../src/events/nul.ts';
+import { findInvalidString } from '../src/events/strings.ts';
 import { isSameOrigin } from '../src/events/routes.ts';
 import type { IngestEvent } from '../src/events/ingest.ts';
 import type { Event } from '../src/events/schema.ts';
@@ -292,11 +292,54 @@ describe('POST /events: rejected with 400 {"error", "details"}', () => {
     });
   }
 
-  test('findNul: none in ordinary values; a deeply nested body does not overflow the stack', () => {
-    assert.equal(findNul({ a: ['b', 1, null, true, { c: 'd' }] }), undefined);
+  // The raw bodies carry the JSON escape (as JSON.stringify writes a lone surrogate), so this is
+  // exactly what a sender puts on the wire.
+  const withLoneSurrogate: [string, string, string][] = [
+    ['a high surrogate in an ID', `{"type":"ring_replaced","old_ring":"UA-\\ud800","new_ring":"UA-2"}`, '/old_ring'],
+    ['a low surrogate in an ID', `{"type":"ring_replaced","old_ring":"UA-1","new_ring":"\\udc01"}`, '/new_ring'],
+    ['a reversed pair', `{"type":"ring_replaced","old_ring":"\\ude00\\ud83d","new_ring":"UA-2"}`, '/old_ring'],
+    ['in an ignored extra field', `{"type":"ring_replaced","old_ring":"UA-1","new_ring":"UA-2","note":"a\\ud800b"}`, '/note'],
+    ['in an object key', `{"type":"ring_replaced","old_ring":"UA-1","new_ring":"UA-2","x":[{"k\\udc01":1}]}`, '/x/0/k\udc01'],
+    ['in a timestamp', `{"type":"power_on","timer_id":"T1","seq":1,"clock":"2026-06-01T07:00:00Z\\ud800"}`, '/clock'],
+  ];
+  for (const [name, raw, path] of withLoneSurrogate) {
+    test(`A-IN-4: an unpaired surrogate (${name}) is rejected (Postgres jsonb cannot store it)`, async (t) => {
+      const { post, received } = setup(t);
+      assert.match(raw, /\\u(d8|dc|de)/, 'the body carries the JSON escape');
+      const body = assertRejected(await post(raw), 'invalid_event');
+      assert.deepEqual(body.details.map((d) => d.path), [path]);
+      assert.match(body.details[0]?.message ?? '', /unpaired UTF-16 surrogate/);
+      assert.equal(received.length, 0);
+    });
+  }
+
+  test('A-IN-4: lone surrogates in values and keys are rejected; a surrogate pair is accepted', async (t) => {
+    const { post, received } = setup(t);
+    for (const surrogate of ['\ud800', '\udc01']) {
+      const cases = [
+        { event: { ...valid.arrival, ring: surrogate }, path: '/ring' },
+        { event: { ...valid.arrival, extra: [{ [surrogate]: 1 }] }, path: `/extra/0/${surrogate}` },
+      ];
+      for (const { event, path } of cases) {
+        const body = assertRejected(await post(event), 'invalid_event');
+        assert.equal(body.details[0]?.path, path);
+        assert.match(body.details[0]?.message ?? '', /an? (string|object key) must not contain an unpaired UTF-16 surrogate/);
+      }
+    }
+    assert.equal(received.length, 0);
+
+    // A well-formed pair, as raw UTF-8 and as the escape pair, is an ordinary character.
+    const event = { ...valid.arrival, ring: '\u{1F600}', extra: { '\u{1F54A}': true } };
+    assert.equal((await post(event)).statusCode, 202);
+    assert.equal((await post(JSON.stringify(event).replace('\u{1F600}', '\\ud83d\\ude00'))).statusCode, 202);
+    assert.deepEqual(received, [event, event]);
+  });
+
+  test('findInvalidString: none in ordinary values; a deeply nested body does not overflow the stack', () => {
+    assert.equal(findInvalidString({ a: ['b', 1, null, true, { c: 'd', '\u{1F600}': 'UA-\u{1F600}' }] }), undefined);
     let deep: unknown = 'x\u0000';
     for (let i = 0; i < 200_000; i++) deep = [deep];
-    assert.equal(findNul(deep)?.path.length, 200_000 * 2);
+    assert.equal(findInvalidString(deep)?.path.length, 200_000 * 2);
   });
 
   for (const [name, event] of wrong) {

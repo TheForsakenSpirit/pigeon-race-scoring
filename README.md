@@ -63,7 +63,7 @@ Everything runs in Docker:
 ```
 
 1. Builds and starts the stack.
-2. **App:** typecheck, 140 unit tests, and 71 black-box e2e tests over HTTP against the running
+2. **App:** typecheck, 147 unit tests, and 72 black-box e2e tests over HTTP against the running
    app.
 3. **Simulator:** typecheck and 47 unit tests.
 4. **Randomized check:** the simulator plays 10 races with doubled failure rates and exits
