@@ -4,6 +4,7 @@
 import type { FastifyInstance } from 'fastify';
 import { HttpError } from '../errors.ts';
 import type { IngestEvent } from './ingest.ts';
+import { findNul } from './nul.ts';
 import { acceptedResponseSchema, eventBodySchema, errorResponseSchema } from './schema.ts';
 import type { Event } from './schema.ts';
 
@@ -35,6 +36,19 @@ export async function eventRoutes(app: FastifyInstance, { ingest }: EventRoutesO
   app.post<{ Body: Event }>(
     '/events',
     {
+      // A-IN-4: Postgres cannot store U+0000 in text or jsonb, so an event with one anywhere
+      // (extra fields and keys included) is unusable: 400 now rather than a 500 on every retry.
+      preValidation: async (request) => {
+        const nul = findNul(request.body);
+        if (nul) {
+          throw new HttpError(400, 'invalid_event', [
+            {
+              path: nul.path,
+              message: `${nul.inKey ? 'an object key' : 'a string'} must not contain U+0000 (NUL)`,
+            },
+          ]);
+        }
+      },
       schema: {
         body: eventBodySchema,
         response: { 202: acceptedResponseSchema, '4xx': errorResponseSchema, '5xx': errorResponseSchema },

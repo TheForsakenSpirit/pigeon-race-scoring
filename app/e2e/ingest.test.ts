@@ -249,6 +249,23 @@ describe('POST /events: rejected events', () => {
     await expectResults(r, [{ ring: big, speed_m_per_min: 1000 }]);
   });
 
+  test('A-IN-4: a string with U+0000 anywhere (even an ignored extra field) is rejected with 400', async () => {
+    const p = uid();
+    const r = `${p}-race`;
+    await send(race(r, RELEASE, [{ ring: `${p}-A`, loft_id: `${p}-L1` }], { [`${p}-L1`]: 60000 }));
+    const event = arrival(`${p}-T`, 1, r, `${p}-A`, at('07:00:00'));
+
+    // JSON.stringify writes the NUL as the escape \u0000, as any sender would.
+    assertRejected(await postEvent({ ...event, note: 'a\u0000b' }));
+    assertRejected(await postEvent({ ...event, ['k\u0000']: 1 }));
+    assertRejected(await postEvent({ ...event, ring: `${p}-A\u0000` }));
+    await expectResults(r, []);
+
+    // Nothing was stored, so the same (timer_id, seq) without the NUL is the first one.
+    await send(event);
+    await expectResults(r, [{ ring: `${p}-A`, speed_m_per_min: 1000 }]);
+  });
+
   test('A-IN-4: a rejected event has no effect on results', async () => {
     const p = uid();
     const r = `${p}-race`;

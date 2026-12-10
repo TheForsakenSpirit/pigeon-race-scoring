@@ -6,6 +6,7 @@ import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildApp } from '../src/app.ts';
 import { normalizeEvent } from '../src/events/ingest.ts';
+import { findNul } from '../src/events/nul.ts';
 import { isSameOrigin } from '../src/events/routes.ts';
 import type { IngestEvent } from '../src/events/ingest.ts';
 import type { Event } from '../src/events/schema.ts';
@@ -267,6 +268,35 @@ describe('POST /events: rejected with 400 {"error", "details"}', () => {
       assert.equal(body.details[0]?.path, path);
     }
     assert.equal(received.length, cases.length);
+  });
+
+  const withNul: [string, string, string][] = [
+    ['in an ID', `{"type":"ring_replaced","old_ring":"UA-1\\u0000","new_ring":"UA-2"}`, '/old_ring'],
+    ['in an ignored extra field', `{"type":"ring_replaced","old_ring":"UA-1","new_ring":"UA-2","note":"a\\u0000b"}`, '/note'],
+    ['in an object key', `{"type":"ring_replaced","old_ring":"UA-1","new_ring":"UA-2","k\\u0000":1}`, '/k\u0000'],
+    [
+      'deep inside an entry',
+      `{"type":"race","race_id":"R1","release_at":"${T}","entries":[{"ring":"UA-1","loft_id":"L1","x":["ok",{"y/~":"\\u0000"}]}],"distances_m":{"L1":1}}`,
+      '/entries/0/x/1/y~1~0',
+    ],
+    ['in a timestamp', `{"type":"power_on","timer_id":"T1","seq":1,"clock":"2026-06-01T07:00:00Z\\u0000"}`, '/clock'],
+  ];
+  for (const [name, raw, path] of withNul) {
+    test(`A-IN-4: U+0000 ${name} is rejected (Postgres cannot store it)`, async (t) => {
+      const { post, received } = setup(t);
+      assert.ok(raw.includes('\\u0000'), 'the body carries the JSON escape, not a raw NUL byte');
+      const body = assertRejected(await post(raw), 'invalid_event');
+      assert.deepEqual(body.details.map((d) => d.path), [path]);
+      assert.match(body.details[0]?.message ?? '', /U\+0000/);
+      assert.equal(received.length, 0);
+    });
+  }
+
+  test('findNul: none in ordinary values; a deeply nested body does not overflow the stack', () => {
+    assert.equal(findNul({ a: ['b', 1, null, true, { c: 'd' }] }), undefined);
+    let deep: unknown = 'x\u0000';
+    for (let i = 0; i < 200_000; i++) deep = [deep];
+    assert.equal(findNul(deep)?.path.length, 200_000 * 2);
   });
 
   for (const [name, event] of wrong) {

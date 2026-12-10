@@ -36,7 +36,11 @@ fill is recorded here. Each assumption has an ID so code, tests and commits can 
   - a timestamp that is not valid ISO 8601;
   - `seq` that is not a non-negative integer;
   - a distance that is not a positive number;
-  - an ID string longer than 256 code points (A-IN-4a).
+  - an ID string longer than 256 code points (A-IN-4a);
+  - a string anywhere in the body, object keys and ignored extra fields included, that contains
+    U+0000 (NUL, sent as the JSON escape `\u0000`). *Why:* JSON allows it, but Postgres cannot
+    store it in `text` or `jsonb`, and the raw body is stored for audit (A-IN-6). Accepting it
+    would mean a 500 on every retry, so the sender would retry forever.
 
   `details` is always an array, possibly empty. A `race` with an empty `entries` list is
   valid, and its results are `[]`. Extra fields are accepted and ignored, so that a valid event
