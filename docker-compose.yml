@@ -1,13 +1,20 @@
 # Pigeon race scoring service.
 #
-#   docker compose up --build      # start everything
+#   docker compose up --build      # start everything (db -> migrate -> app)
 #   docker compose down            # stop; data stays in the `pgdata` volume
 #   docker compose down -v         # stop AND wipe the database
+#
+# Optional demo data (NOT loaded automatically; ingest is idempotent, so rerunning is safe):
+#   docker compose run --rm migrate node src/db/seed.ts
 #
 # Every variable below has a local default, so no .env file is needed.
 # See .env.example for what can be overridden.
 
 name: breeze
+
+# Shared by every service that runs the app image (app, migrate).
+x-database-env: &database-env
+  DATABASE_URL: postgres://${POSTGRES_USER:-breeze}:${POSTGRES_PASSWORD:-breeze}@db:5432/${POSTGRES_DB:-breeze}
 
 services:
   db:
@@ -32,18 +39,40 @@ services:
     # ports:
     #   - "127.0.0.1:${DB_PORT:-5432}:5432"
 
+  # One-shot: applies the committed SQL migrations (app/drizzle), then exits.
+  # Runs on every `up`; already applied migrations are skipped (tracked in
+  # drizzle.__drizzle_migrations), so a rerun is a no-op. Exit 0 = ok, 1 = failed,
+  # 2 = DATABASE_URL missing; on non-zero the app is not started.
+  # Logs: `docker compose logs migrate`.
+  migrate:
+    # Reuses the image built by `app` (same tag, no `build:` of its own), so the
+    # image is built once. pull_policy: never stops compose from looking for
+    # `breeze-app` on a registry; it always comes from the local build.
+    image: breeze-app
+    pull_policy: never
+    command: ["node", "src/db/migrate.ts"]
+    environment:
+      <<: *database-env
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
   app:
     build:
       context: ./app
+    image: breeze-app # tag of the locally built image; `migrate` runs the same one
     environment:
+      <<: *database-env
       HOST: 0.0.0.0
       PORT: 3000
-      DATABASE_URL: postgres://${POSTGRES_USER:-breeze}:${POSTGRES_PASSWORD:-breeze}@db:5432/${POSTGRES_DB:-breeze}
     ports:
       - "${APP_PORT:-3000}:3000"
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       # No curl in node:alpine; use Node's built-in fetch.
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]

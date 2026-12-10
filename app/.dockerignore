@@ -6,6 +6,8 @@ pnpm-debug.log*
 .env
 .env.*
 test
+e2e
+drizzle.config.ts
 Dockerfile
 .dockerignore
 *.md
