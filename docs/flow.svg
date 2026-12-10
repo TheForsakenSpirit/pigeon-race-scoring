@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 2170" width="1200" height="2170">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="352.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="28" fill="#1e1e1e" text-anchor="start" xml:space="preserve"><tspan x="352.0" y="36.6">Pigeon race scoring: required flow</tspan></text>
+<rect x="280" y="60" width="900" height="280" rx="12" fill="#dbe4ff" stroke="#4a9eed" stroke-width="1" opacity="0.3"/>
+<text x="300.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="20" fill="#2563eb" text-anchor="start" xml:space="preserve"><tspan x="300.0" y="87.0">docker compose up  ·  amd64 + arm64  ·  free local images, no cloud</tspan></text>
+<rect x="20" y="100" width="230" height="130" rx="12" fill="#ffd8a8" stroke="#f59e0b" stroke-width="2"/>
+<text x="135.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="18" fill="#1e1e1e" text-anchor="middle" xml:space="preserve"><tspan x="135.0" y="137.1">External senders</tspan><tspan x="135.0" y="159.6">Club: race</tspan><tspan x="135.0" y="182.1">Owner: ring_replaced</tspan><tspan x="135.0" y="204.6">Grader: own scenario</tspan></text>
+<rect x="620" y="100" width="260" height="200" rx="12" fill="#d0bfff" stroke="#8b5cf6" stroke-width="2"/>
+<text x="750.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="18" fill="#1e1e1e" text-anchor="middle" xml:space="preserve"><tspan x="750.0" y="172.1">App</tspan><tspan x="750.0" y="194.6"></tspan><tspan x="750.0" y="217.1">POST /events</tspan><tspan x="750.0" y="239.6">GET /races/{id}/results</tspan></text>
+<polyline points="250.0,150.0 620.0,150.0" fill="none" stroke="#f59e0b" stroke-width="2" marker-end="url(#ah)"/>
+<rect x="378.8" y="137.0" width="112.3" height="26.0" rx="4" fill="#ffffff"/>
+<text x="435.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="16" fill="#1e1e1e" text-anchor="middle" xml:space="preserve"><tspan x="435.0" y="155.2">POST /events</tspan></text>
+<polyline points="620.0,205.0 250.0,205.0" fill="none" stroke="#15803d" stroke-width="2" stroke-dasharray="8 6" marker-end="url(#ah)"/>
+<rect x="383.0" y="192.0" width="104.0" height="26.0" rx="4" fill="#ffffff"/>
+<text x="435.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="16" fill="#1e1e1e" text-anchor="middle" xml:space="preserve"><tspan x="435.0" y="210.2">GET results</tspan></text>
+<rect x="310" y="235" width="230" height="90" rx="12" fill="#a5d8ff" stroke="#4a9eed" stroke-width="2"/>
+<text x="425.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="18" fill="#1e1e1e" text-anchor="middle" xml:space="preserve"><tspan x="425.0" y="263.4">Timer simulator</tspan><tspan x="425.0" y="285.9">arrival · power_on ·</tspan><tspan x="425.0" y="308.4">clock_check</tspan></text>
+<polyline points="540.0,275.0 620.0,275.0" fill="none" stroke="#4a9eed" stroke-width="2" marker-end="url(#ah)"/>
+<rect x="960" y="140" width="190" height="120" rx="12" fill="#c3fae8" stroke="#06b6d4" stroke-width="2"/>
+<text x="1055.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="16" fill="#1e1e1e" text-anchor="middle" xml:space="preserve"><tspan x="1055.0" y="175.2">Database</tspan><tspan x="1055.0" y="195.2">separate service,</tspan><tspan x="1055.0" y="215.2">volume survives</tspan><tspan x="1055.0" y="235.2">down / up</tspan></text>
+<polyline points="880.0,200.0 960.0,200.0" fill="none" stroke="#06b6d4" stroke-width="2" marker-start="url(#ah)" marker-end="url(#ah)"/>
+<rect x="20" y="370" width="1160" height="160" rx="12" fill="#e5dbff" stroke="#8b5cf6" stroke-width="1" opacity="0.3"/>
+<text x="40.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="20" fill="#6d28d9" text-anchor="start" xml:space="preserve"><tspan x="40.0" y="397.0">1. Ingest: POST /events (one JSON event per request)</tspan></text>
+<rect x="40" y="415" width="250" height="95" rx="12" fill="#ffffff" stroke="#8b5cf6" stroke-width="2"/>
+<text x="165.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="18" fill="#1e1e1e" text-anchor="middle" xml:space="preserve"><tspan x="165.0" y="457.1">Parse JSON,</tspan><tspan x="165.0" y="479.6">validate by type</tspan></text>
+<rect x="330" y="415" width="250" height="95" rx="12" fill="#ffffff" stroke="#8b5cf6" stroke-width="2"/>
+<text x="455.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="18" fill="#1e1e1e" text-anchor="middle" xml:space="preserve"><tspan x="455.0" y="445.9">Idempotent dedupe:</tspan><tspan x="455.0" y="468.4">timer events by</tspan><tspan x="455.0" y="490.9">(timer_id, seq)</tspan></text>
+<polyline points="290.0,462.0 330.0,462.0" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#ah)"/>
+<rect x="620" y="415" width="250" height="95" rx="12" fill="#ffffff" stroke="#8b5cf6" stroke-width="2"/>
+<text x="745.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="18" fill="#1e1e1e" text-anchor="middle" xml:space="preserve"><tspan x="745.0" y="445.9">Store raw event</tspan><tspan x="745.0" y="468.4">(any order,</tspan><tspan x="745.0" y="490.9">hours late is fine)</tspan></text>
+<polyline points="580.0,462.0 620.0,462.0" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#ah)"/>
+<rect x="910" y="415" width="250" height="95" rx="12" fill="#b2f2bb" stroke="#22c55e" stroke-width="2"/>
+<text x="1035.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="18" fill="#1e1e1e" text-anchor="middle" xml:space="preserve"><tspan x="1035.0" y="457.1">Reply 2xx</tspan><tspan x="1035.0" y="479.6">(also for duplicates)</tspan></text>
+<polyline points="870.0,462.0 910.0,462.0" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#ah)"/>
+<rect x="20" y="550" width="1160" height="330" rx="12" fill="#d3f9d8" stroke="#22c55e" stroke-width="1" opacity="0.3"/>
+<text x="40.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="20" fill="#15803d" text-anchor="start" xml:space="preserve"><tspan x="40.0" y="577.0">2. Results: GET /races/{race_id}/results</tspan></text>
+<rect x="40" y="600" width="250" height="120" rx="12" fill="#ffffff" stroke="#22c55e" stroke-width="2"/>
+<text x="165.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="18" fill="#1e1e1e" text-anchor="middle" xml:space="preserve"><tspan x="165.0" y="643.4">Load race:</tspan><tspan x="165.0" y="665.9">release_at, entries,</tspan><tspan x="165.0" y="688.4">distances_m</tspan></text>
+<rect x="330" y="600" width="250" height="120" rx="12" fill="#ffffff" stroke="#22c55e" stroke-width="2"/>
+<text x="455.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="18" fill="#1e1e1e" text-anchor="middle" xml:space="preserve"><tspan x="455.0" y="632.1">Map rings:</tspan><tspan x="455.0" y="654.6">entry ring +</tspan><tspan x="455.0" y="677.1">ring_replaced chain</tspan><tspan x="455.0" y="699.6">(late or never sent)</tspan></text>
+<polyline points="290.0,660.0 330.0,660.0" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#ah)"/>
+<rect x="620" y="600" width="250" height="120" rx="12" fill="#ffffff" stroke="#22c55e" stroke-width="2"/>
+<text x="745.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="18" fill="#1e1e1e" text-anchor="middle" xml:space="preserve"><tspan x="745.0" y="643.4">Fix timer clock:</tspan><tspan x="745.0" y="665.9">power_on resets it,</tspan><tspan x="745.0" y="688.4">clock_check = offset</tspan></text>
+<polyline points="580.0,660.0 620.0,660.0" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#ah)"/>
+<rect x="910" y="600" width="250" height="120" rx="12" fill="#ffffff" stroke="#22c55e" stroke-width="2"/>
+<text x="1035.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="18" fill="#1e1e1e" text-anchor="middle" xml:space="preserve"><tspan x="1035.0" y="632.1">First arrival of bird</tspan><tspan x="1035.0" y="654.6">after release_at</tspan><tspan x="1035.0" y="677.1">(skip early, repeats,</tspan><tspan x="1035.0" y="699.6">non-entered birds)</tspan></text>
+<polyline points="870.0,660.0 910.0,660.0" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#ah)"/>
+<rect x="910" y="760" width="250" height="95" rx="12" fill="#ffffff" stroke="#22c55e" stroke-width="2"/>
+<text x="1035.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="18" fill="#1e1e1e" text-anchor="middle" xml:space="preserve"><tspan x="1035.0" y="802.1">speed =</tspan><tspan x="1035.0" y="824.6">distance_m / minutes</tspan></text>
+<polyline points="1035.0,720.0 1035.0,760.0" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#ah)"/>
+<rect x="620" y="760" width="250" height="95" rx="12" fill="#ffffff" stroke="#22c55e" stroke-width="2"/>
+<text x="745.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="18" fill="#1e1e1e" text-anchor="middle" xml:space="preserve"><tspan x="745.0" y="802.1">Entered birds that</tspan><tspan x="745.0" y="824.6">arrived, fastest first</tspan></text>
+<polyline points="910.0,807.0 870.0,807.0" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#ah)"/>
+<rect x="330" y="760" width="250" height="95" rx="12" fill="#b2f2bb" stroke="#22c55e" stroke-width="2"/>
+<text x="455.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="18" fill="#1e1e1e" text-anchor="middle" xml:space="preserve"><tspan x="455.0" y="790.9">[{ring from entries,</tspan><tspan x="455.0" y="813.4">speed_m_per_min}]</tspan><tspan x="455.0" y="835.9">rounded to 2 dp</tspan></text>
+<polyline points="620.0,807.0 580.0,807.0" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#ah)"/>
+<rect x="40" y="760" width="250" height="95" rx="12" fill="#fff3bf" stroke="#f59e0b" stroke-width="2"/>
+<text x="165.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="18" fill="#1e1e1e" text-anchor="middle" xml:space="preserve"><tspan x="165.0" y="802.1">No Q&amp;A: write</tspan><tspan x="165.0" y="824.6">assumptions in repo</tspan></text>
+<rect x="20" y="920" width="1160" height="1230" rx="12" fill="#fff3bf" stroke="#f59e0b" stroke-width="1" opacity="0.3"/>
+<text x="40.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="20" fill="#b45309" text-anchor="start" xml:space="preserve"><tspan x="40.0" y="947.0">3. Calculation for one race: worked example</tspan></text>
+<text x="40.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="16" fill="#757575" text-anchor="start" xml:space="preserve"><tspan x="40.0" y="970.2">STEP</tspan></text>
+<text x="410.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="16" fill="#757575" text-anchor="start" xml:space="preserve"><tspan x="410.0" y="970.2">EXAMPLE</tspan></text>
+<rect x="40" y="980" width="330" height="90" rx="12" fill="#a5d8ff" stroke="#4a9eed" stroke-width="2"/>
+<text x="205.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="18" fill="#1e1e1e" text-anchor="middle" xml:space="preserve"><tspan x="205.0" y="1019.6">Inputs</tspan><tspan x="205.0" y="1042.1">(race event)</tspan></text>
+<rect x="410" y="980" width="750" height="90" rx="12" fill="#ffffff" stroke="#4a9eed" stroke-width="2"/>
+<text x="426.0" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="16" fill="#1e1e1e" text-anchor="start" xml:space="preserve"><tspan x="426.0" y="1010.2">race R1: release_at 07:00:00</tspan><tspan x="426.0" y="1030.2">entries [{ring A, loft L1}, {ring C, loft L2}]</tspan><tspan x="426.0" y="1050.2">distances_m {L1: 35000, L2: 42000}</tspan></text>
+<polyline points="370.0,1025.0 410.0,1025.0" fill="none" stroke="#757575" stroke-width="2" stroke-dasharray="8 6" marker-end="url(#ah)"/>
+<rect x="40" y="1100" width="330" height="80" rx="12" fill="#d0bfff" stroke="#8b5cf6" stroke-width="2"/>
+<text x="205.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="18" fill="#1e1e1e" text-anchor="middle" xml:space="preserve"><tspan x="205.0" y="1123.3">1. Bird identity</tspan><tspan x="205.0" y="1145.8">entry ring + ring_replaced</tspan><tspan x="205.0" y="1168.3">chain (transitive)</tspan></text>
+<polyline points="205.0,1070.0 205.0,1100.0" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#ah)"/>
+<rect x="410" y="1100" width="750" height="80" rx="12" fill="#ffffff" stroke="#8b5cf6" stroke-width="2"/>
+<text x="426.0" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="16" fill="#1e1e1e" text-anchor="start" xml:space="preserve"><tspan x="426.0" y="1145.2">ring_replaced A -&gt; B (sent late)  =&gt;  bird = {A, B}, reported as A</tspan></text>
+<polyline points="370.0,1140.0 410.0,1140.0" fill="none" stroke="#757575" stroke-width="2" stroke-dasharray="8 6" marker-end="url(#ah)"/>
+<rect x="40" y="1200" width="330" height="80" rx="12" fill="#d0bfff" stroke="#8b5cf6" stroke-width="2"/>
+<text x="205.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="18" fill="#1e1e1e" text-anchor="middle" xml:space="preserve"><tspan x="205.0" y="1223.3">2. Distance from entry loft</tspan><tspan x="205.0" y="1245.8">distances_m[entry.loft_id]</tspan><tspan x="205.0" y="1268.3">(timer_id: clock only)</tspan></text>
+<polyline points="205.0,1180.0 205.0,1200.0" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#ah)"/>
+<rect x="410" y="1200" width="750" height="80" rx="12" fill="#ffffff" stroke="#8b5cf6" stroke-width="2"/>
+<text x="426.0" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="16" fill="#1e1e1e" text-anchor="start" xml:space="preserve"><tspan x="426.0" y="1235.2">A -&gt; L1 -&gt; 35000 m,  C -&gt; L2 -&gt; 42000 m  (distance belongs to the loft)</tspan><tspan x="426.0" y="1255.2">lofts are not linked to timers: timer_id is used only for clock segments</tspan></text>
+<polyline points="370.0,1240.0 410.0,1240.0" fill="none" stroke="#757575" stroke-width="2" stroke-dasharray="8 6" marker-end="url(#ah)"/>
+<rect x="40" y="1300" width="330" height="180" rx="12" fill="#ffd8a8" stroke="#f59e0b" stroke-width="2"/>
+<text x="205.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="18" fill="#1e1e1e" text-anchor="middle" xml:space="preserve"><tspan x="205.0" y="1350.8">3. Clock segments per timer</tspan><tspan x="205.0" y="1373.3">order by seq (NOT clock),</tspan><tspan x="205.0" y="1395.8">split at each power_on;</tspan><tspan x="205.0" y="1418.3">offset = true_time - clock</tspan><tspan x="205.0" y="1440.8">from clock_check</tspan></text>
+<polyline points="205.0,1280.0 205.0,1300.0" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#ah)"/>
+<rect x="410" y="1300" width="300" height="180" rx="12" fill="#e7f5ff" stroke="#4a9eed" stroke-width="2"/>
+<text x="426.0" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="16" fill="#1e1e1e" text-anchor="start" xml:space="preserve"><tspan x="426.0" y="1355.2">Segment 0 · offset 0</tspan><tspan x="426.0" y="1375.2">(clock correct)</tspan><tspan x="426.0" y="1395.2"></tspan><tspan x="426.0" y="1415.2">seq 9   arrival B  06:10:00</tspan><tspan x="426.0" y="1435.2">seq 10  arrival X  07:20:00</tspan></text>
+<polyline points="370.0,1390.0 410.0,1390.0" fill="none" stroke="#757575" stroke-width="2" stroke-dasharray="8 6" marker-end="url(#ah)"/>
+<rect x="730" y="1300" width="430" height="180" rx="12" fill="#fff4e6" stroke="#f59e0b" stroke-width="2"/>
+<text x="746.0" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="16" fill="#1e1e1e" text-anchor="start" xml:space="preserve"><tspan x="746.0" y="1345.2">Segment 1 · offset +6:00</tspan><tspan x="746.0" y="1365.2">seq 11  power_on     00:00:05 (reset)</tspan><tspan x="746.0" y="1385.2">seq 12  arrival B    01:27:30</tspan><tspan x="746.0" y="1405.2">seq 13  arrival B    01:40:00</tspan><tspan x="746.0" y="1425.2">seq 14  clock_check  02:00:00</tspan><tspan x="746.0" y="1445.2">        true_time    08:00:00</tspan></text>
+<polyline points="710.0,1390.0 730.0,1390.0" fill="none" stroke="#ef4444" stroke-width="2" marker-end="url(#ah)"/>
+<rect x="40" y="1510" width="330" height="80" rx="12" fill="#ffd8a8" stroke="#f59e0b" stroke-width="2"/>
+<text x="205.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="18" fill="#1e1e1e" text-anchor="middle" xml:space="preserve"><tspan x="205.0" y="1533.3">4. Corrected time</tspan><tspan x="205.0" y="1555.8">= clock + segment offset</tspan><tspan x="205.0" y="1578.3">(no check yet -&gt; pending)</tspan></text>
+<polyline points="205.0,1480.0 205.0,1510.0" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#ah)"/>
+<rect x="410" y="1510" width="750" height="80" rx="12" fill="#ffffff" stroke="#f59e0b" stroke-width="2"/>
+<text x="426.0" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="16" fill="#1e1e1e" text-anchor="start" xml:space="preserve"><tspan x="426.0" y="1545.2">seq 12:  01:27:30 + 6:00 = 07:27:30</tspan><tspan x="426.0" y="1565.2">seq 13:  01:40:00 + 6:00 = 07:40:00</tspan></text>
+<polyline points="370.0,1550.0 410.0,1550.0" fill="none" stroke="#757575" stroke-width="2" stroke-dasharray="8 6" marker-end="url(#ah)"/>
+<rect x="40" y="1620" width="330" height="110" rx="12" fill="#b2f2bb" stroke="#22c55e" stroke-width="2"/>
+<text x="205.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="18" fill="#1e1e1e" text-anchor="middle" xml:space="preserve"><tspan x="205.0" y="1658.3">5. First valid arrival</tspan><tspan x="205.0" y="1680.8">ring in bird (any timer),</tspan><tspan x="205.0" y="1703.3">time &gt; release_at  -&gt;  min</tspan></text>
+<polyline points="205.0,1590.0 205.0,1620.0" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#ah)"/>
+<rect x="410" y="1620" width="750" height="110" rx="12" fill="#ffffff" stroke="#22c55e" stroke-width="2"/>
+<text x="426.0" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="16" fill="#1e1e1e" text-anchor="start" xml:space="preserve"><tspan x="426.0" y="1650.2">seq 9   B  06:10:00  skip: before release</tspan><tspan x="426.0" y="1670.2">seq 10  X  07:20:00  skip: not entered</tspan><tspan x="426.0" y="1690.2">seq 12  B  07:27:30  USE: first after release</tspan><tspan x="426.0" y="1710.2">seq 13  B  07:40:00  skip: repeat</tspan></text>
+<polyline points="370.0,1675.0 410.0,1675.0" fill="none" stroke="#757575" stroke-width="2" stroke-dasharray="8 6" marker-end="url(#ah)"/>
+<rect x="40" y="1760" width="330" height="80" rx="12" fill="#b2f2bb" stroke="#22c55e" stroke-width="2"/>
+<text x="205.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="18" fill="#1e1e1e" text-anchor="middle" xml:space="preserve"><tspan x="205.0" y="1794.6">6. Speed</tspan><tspan x="205.0" y="1817.1">= distance_m / flight minutes</tspan></text>
+<polyline points="205.0,1730.0 205.0,1760.0" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#ah)"/>
+<rect x="410" y="1760" width="750" height="80" rx="12" fill="#ffffff" stroke="#22c55e" stroke-width="2"/>
+<text x="426.0" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="16" fill="#1e1e1e" text-anchor="start" xml:space="preserve"><tspan x="426.0" y="1795.2">flight = 07:27:30 - 07:00:00 = 27.5 min</tspan><tspan x="426.0" y="1815.2">35000 / 27.5 = 1272.7272...</tspan></text>
+<polyline points="370.0,1800.0 410.0,1800.0" fill="none" stroke="#757575" stroke-width="2" stroke-dasharray="8 6" marker-end="url(#ah)"/>
+<rect x="40" y="1870" width="330" height="80" rx="12" fill="#b2f2bb" stroke="#22c55e" stroke-width="2"/>
+<text x="205.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="18" fill="#1e1e1e" text-anchor="middle" xml:space="preserve"><tspan x="205.0" y="1904.6">7. Sort fastest first,</tspan><tspan x="205.0" y="1927.1">round to 2 dp</tspan></text>
+<polyline points="205.0,1840.0 205.0,1870.0" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#ah)"/>
+<rect x="410" y="1870" width="750" height="80" rx="12" fill="#b2f2bb" stroke="#22c55e" stroke-width="2"/>
+<text x="785.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="20" fill="#1e1e1e" text-anchor="middle" xml:space="preserve"><tspan x="785.0" y="1916.5">[{&quot;ring&quot;: &quot;A&quot;, &quot;speed_m_per_min&quot;: 1272.73}]</tspan></text>
+<polyline points="370.0,1910.0 410.0,1910.0" fill="none" stroke="#757575" stroke-width="2" stroke-dasharray="8 6" marker-end="url(#ah)"/>
+<rect x="40" y="1980" width="1120" height="150" rx="12" fill="#ffc9c9" stroke="#ef4444" stroke-width="1"/>
+<text x="56.0" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="16" fill="#1e1e1e" text-anchor="start" xml:space="preserve"><tspan x="56.0" y="2010.2">Edge cases:</tspan><tspan x="56.0" y="2030.2">- duplicates already dropped at ingest by (timer_id, seq)</tspan><tspan x="56.0" y="2050.2">- segment without clock_check -&gt; arrival pending (not in results yet)</tspan><tspan x="56.0" y="2070.2">- ring_replaced never sent -&gt; arrival under B unmatched, bird A missing (log it)</tspan><tspan x="56.0" y="2090.2">- several checks in one segment -&gt; use the first check AFTER the arrival</tspan><tspan x="56.0" y="2110.2">- entry loft missing in distances_m -&gt; bird excluded, logged (race still computed)</tspan></text>
+</svg>

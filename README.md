@@ -10,7 +10,8 @@ for.
   `A-CLK-4` are cited in code and test names.
 - The decisions are in [docs/adr/](docs/adr/).
 - The calculation with a worked example is in
-  [docs/flow.excalidraw](docs/flow.excalidraw) (open at excalidraw.com).
+  [docs/flow.svg](docs/flow.svg) (source: [docs/flow.excalidraw](docs/flow.excalidraw), open at
+  excalidraw.com).
 
 ## Run it
 
@@ -77,6 +78,8 @@ You can also run the steps one by one: `docker compose run --rm --build app-test
 
 ## How the results are computed
 
+![Required flow and a worked calculation example](docs/flow.svg)
+
 Results are recalculated from all stored events on every `GET`
 ([ADR 0003](docs/adr/0003-store-raw-events-compute-on-read.md)). A late clock check or ring report
 fixes the answer on the next read. For one race:
@@ -114,7 +117,8 @@ app/                 API: Node 24 + Fastify 5, TypeScript run natively (no build
   e2e/               black-box HTTP suite, written before the implementation
 simulator/           timer simulator + ground-truth self-check (no runtime deps, own README)
 docs/adr/            architecture decision records
-docs/flow.excalidraw required flow + worked calculation example
+docs/flow.excalidraw required flow + worked calculation example (source)
+docs/flow.svg        the same diagram rendered for GitHub (scripts/excalidraw_to_svg.py)
 scripts/verify.sh    all checks, Docker only
 ASSUMPTIONS.md       every decision the brief left open
 AGENTS.md            instructions for any coding agent (generated with Codex)
