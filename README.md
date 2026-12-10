@@ -114,7 +114,8 @@ docs/adr/            architecture decision records
 docs/flow.excalidraw required flow + worked calculation example
 scripts/verify.sh    all checks, Docker only
 ASSUMPTIONS.md       every decision the brief left open
-AGENTS.md            instructions for coding agents working in this repo
+AGENTS.md            instructions for any coding agent (generated with Codex)
+CLAUDE.md            Claude Code instructions: imports AGENTS.md, adds architecture notes
 ```
 
 ## Decisions
@@ -156,8 +157,28 @@ bounded tasks to sub-agents. The commit history shows the steps; it is not squas
    the app's code. Its randomized checks found no app bugs. They did find a wrong claim in the
    orchestrating agent's A-CLK-4 reasoning, which is now corrected and documented.
 
-[AGENTS.md](AGENTS.md) holds the repo conventions for agents. `scripts/verify.sh` is the check
-every step had to pass.
+### Instructions for agents
+
+Two instruction files are committed, so the next agent (or reviewer) starts with the same
+context:
+
+- **[AGENTS.md](AGENTS.md)** is the tool-neutral guide that Codex and other agents read. It was
+  generated with Codex from the finished repository, then extended with the rule to run
+  `./scripts/verify.sh` before committing. It covers project structure, commands, code style,
+  tests and commit conventions.
+- **[CLAUDE.md](CLAUDE.md)** is for Claude Code. It was generated in a separate, parallel Claude
+  Code session. It imports AGENTS.md (`@AGENTS.md`) instead of repeating it, and adds what an
+  agent needs before changing code:
+  - the request paths for events and results;
+  - why `compute.ts` must stay pure and why results must not be cached (ADR 0003);
+  - the Ajv settings that the validation rules depend on;
+  - the rule that the simulator never imports from `app/`, so a scoring change must update the
+    app, the simulator's oracle and ASSUMPTIONS.md together;
+  - how to find everything for a rule by grepping its assumption ID.
+
+Generating both files from the finished code, rather than writing them up front, keeps them
+describing what the repository actually does. `scripts/verify.sh` is the check every step had to
+pass, and both files point to it.
 
 ## Limitations and what is not done
 
